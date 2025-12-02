@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 
 # Import Routers
-from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestions
+from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestions, replicate
 
 # Import Services & Models for Legacy Endpoints
 from app.models.style_transfer import StyleTransferByImageRequest, StyleTransferByTextRequest
@@ -40,6 +40,7 @@ app.include_router(dnd.router)              # /api/v1/dnd/*
 app.include_router(sam3.router)              # /api/v1/sam3/*
 app.include_router(poster.router)           # /api/v1/poster/*
 app.include_router(ai_suggestions.router)    #/api/v1/ai/*
+app.include_router(replicate.router)         # /api/v1/replicate/*
 
 @app.get("/")
 async def root():
