@@ -7,7 +7,7 @@ import base64
 import requests
 from io import BytesIO
 from PIL import Image
-import torch
+# import torch
 from app.utils.image_utils import decode_base64_image, encode_image_to_base64, save_image
 from app.utils.file_utils import create_timestamped_folder
 from app.core.config import settings

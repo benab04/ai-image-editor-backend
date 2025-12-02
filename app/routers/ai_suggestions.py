@@ -17,7 +17,7 @@ router = APIRouter(
 # Initialize Model (Singleton approach recommended)
 ai_model = AISuggestionsModel()
 
-@router.post("/suggestions", response_model=APIResponse)
+@router.post("/suggestions")
 async def get_suggestions(image: UploadFile = File(...)):
     """
     Upload an image to generate 5 smart enhancement suggestions via Qwen-VL.
