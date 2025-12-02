@@ -1,0 +1,146 @@
+"""
+Main FastAPI application entry point.
+Contains routes for Style Transfer, Doodle, and DND.
+"""
+import traceback
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+# Import Config
+from app.core.config import settings
+
+# Import Routers
+from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestions
+
+# Import Services & Models for Legacy Endpoints
+from app.models.style_transfer import StyleTransferByImageRequest, StyleTransferByTextRequest
+from app.models.doodle import DoodleRequest
+from app.services.style_transfer_service import StyleTransferService
+from app.services.doodle_service import DoodleService
+
+# Initialize FastAPI app
+app = FastAPI(
+    title=settings.APP_NAME,
+    description=settings.APP_DESCRIPTION,
+    version=settings.APP_VERSION
+)
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Include Routers
+app.include_router(style_transfer.router)   # /api/v1/style-transfer/*
+app.include_router(doodle.router)           # /api/v1/doodle/*
+app.include_router(dnd.router)              # /api/v1/dnd/*
+app.include_router(sam3.router)              # /api/v1/sam3/*
+app.include_router(poster.router)           # /api/v1/poster/*
+app.include_router(ai_suggestions.router)    #/api/v1/ai/*
+
+@app.get("/")
+async def root():
+    """Health check endpoint"""
+    return {
+        "status": "online",
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "api_version": "v1"
+    }
+
+@app.get("/api/v1/health")
+async def health_check():
+    """Detailed health check endpoint"""
+    return {
+        "status": "healthy",
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "api_version": "v1",
+        "endpoints": {
+            "style_transfer": {
+                "by_image": "POST /api/v1/style-transfer/image",
+                "by_text": "POST /api/v1/style-transfer/text"
+            },
+            "doodle": {
+                "process": "POST /api/v1/doodle",
+            },
+            "dnd": {
+                "relocate": "POST /api/dnd/relocate"
+            },
+            "sam3": {
+                "segment": "POST /api/v1/sam3/segment",
+                "segment_box": "POST /api/v1/sam3/segment_box"
+            },
+            "poster": {
+                "generate_step1": "POST /api/v1/poster/generate",
+                "submit_answers": "POST /api/v1/poster/generate/answers",
+                "text_decision": "POST /api/v1/poster/generate/text",
+                "apply_text": "POST /api/v1/poster/generate/text/apply"
+            },
+            "Ai-Suggestions":{
+                "suggestions": "POST /api/v1/ai/suggestions",
+                "apply": "POST /api/v1/ai/process"
+            }
+        }
+    }
+
+# # ============================================================================
+# # Legacy / Backward-Compatible Endpoints
+# # ============================================================================
+
+# @app.post("/api/style-transfer-by-image")
+# async def style_transfer_by_image_legacy(request: StyleTransferByImageRequest):
+#     """Legacy endpoint for Style Transfer by Image."""
+#     try:
+#         print(f"\n🎨 Style Transfer (Image) Legacy Request")
+#         if not request.source_image or not request.target_image:
+#             raise HTTPException(status_code=400, detail="Missing source_image or target_image")
+        
+#         result = StyleTransferService.transfer_by_image(
+#             request.source_image, request.target_image
+#         )
+#         return result
+#     except Exception as e:
+#         traceback.print_exc()
+#         raise HTTPException(status_code=500, detail=str(e))
+
+# @app.post("/api/style-transfer-by-text")
+# async def style_transfer_by_text_legacy(request: StyleTransferByTextRequest):
+#     """Legacy endpoint for Style Transfer by Text."""
+#     try:
+#         print(f"\n🎨 Style Transfer (Text) Legacy Request: {request.prompt}")
+#         if not request.source_image or not request.prompt:
+#             raise HTTPException(status_code=400, detail="Missing source_image or prompt")
+        
+#         result = StyleTransferService.transfer_by_text(
+#             request.source_image, request.prompt
+#         )
+#         return result
+#     except Exception as e:
+#         traceback.print_exc()
+#         raise HTTPException(status_code=500, detail=str(e))
+
+# @app.post("/api/doodle")
+# async def process_doodle_legacy(request: DoodleRequest):
+    """Legacy endpoint for Doodle Processing."""
+    try:
+        print("\n🎨 Doodle Processing Legacy Request")
+        if not request.original_image or not request.doodle_image or not request.composite_image:
+            raise HTTPException(status_code=400, detail="Missing required images")
+        
+        result = DoodleService.process_doodle(
+            request.original_image, request.doodle_image, request.composite_image
+        )
+        return result
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+# Local development entry point
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
