@@ -23,43 +23,43 @@ router = APIRouter(
 )
 
 
-@router.post("/image", response_model=StyleTransferResponse)
-async def style_transfer_by_image(
-    request_body: StyleTransferByImageRequest,
-    x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
-):
-    """
-    Style transfer using a reference image.
+# @router.post("/image", response_model=StyleTransferResponse)
+# async def style_transfer_by_image(
+#     request_body: StyleTransferByImageRequest,
+#     x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
+# ):
+#     """
+#     Style transfer using a reference image.
     
-    Args:
-        request_body: Contains source_image and target_image (base64 encoded)
-        x_session_id: Optional session ID (reserved for future use)
+#     Args:
+#         request_body: Contains source_image and target_image (base64 encoded)
+#         x_session_id: Optional session ID (reserved for future use)
     
-    Returns:
-        JSON with base64 encoded result image
-    """
-    try:
-        print("\n" + "="*50)
-        print("🎨 Style Transfer by Image Request Received")
-        print("="*50)
+#     Returns:
+#         JSON with base64 encoded result image
+#     """
+#     try:
+#         print("\n" + "="*50)
+#         print("🎨 Style Transfer by Image Request Received")
+#         print("="*50)
         
-        # Process style transfer directly
-        result = StyleTransferService.transfer_by_image(
-            request_body.source_image,
-            request_body.target_image
-        )
+#         # Process style transfer directly
+#         result = StyleTransferService.transfer_by_image(
+#             request_body.source_image,
+#             request_body.target_image
+#         )
         
-        print(f"✅ Style Transfer Complete! ({result['metadata']['processing_time']}s)")
+#         print(f"✅ Style Transfer Complete! ({result['metadata']['processing_time']}s)")
         
-        return result
+#         return result
         
-    except Exception as e:
-        print(f"❌ Error: {str(e)}")
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+#     except Exception as e:
+#         print(f"❌ Error: {str(e)}")
+#         traceback.print_exc()
+#         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/text", response_model=StyleTransferResponse)
+@router.post("/text")
 async def style_transfer_by_text(
     request_body: StyleTransferByTextRequest,
     x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
