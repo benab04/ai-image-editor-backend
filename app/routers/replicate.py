@@ -5,8 +5,8 @@ Forwards requests to QWEN_VL_API_URL/replicate
 import os
 import traceback
 import requests
-from typing import Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, Body
+from typing import Optional
+from fastapi import APIRouter, HTTPException, File, UploadFile, Form
 
 from dotenv import load_dotenv
 
@@ -28,40 +28,72 @@ router = APIRouter(
 
 @router.post("")
 async def replicate(
-    body: Dict[str, Any] = Body(...)
+    user_prompt: str = Form(..., description="User prompt text"),
+    reference_image: UploadFile = File(..., description="Reference image file"),
+    original_image: UploadFile = File(..., description="Original image file")
 ):
     """
     Forward request to QWEN_VL_API_URL/replicate and return the response.
     
     POST /api/v1/replicate
     
-    This endpoint forwards the request body to QWEN_VL_API_URL/replicate
-    and returns whatever response comes from that API.
+    This endpoint accepts multipart/form-data and forwards it to QWEN_VL_API_URL/replicate.
     
     Args:
-        body: Request body (will be forwarded as-is to QWEN_VL_API_URL/replicate)
+        user_prompt: User prompt text (form field)
+        reference_image: Reference image file (multipart/form-data)
+        original_image: Original image file (multipart/form-data)
     
     Returns:
         Response from QWEN_VL_API_URL/replicate (as-is)
     """
+    # Construct the full URL early for error messages
+    if QWEN_VL_API_URL is None:
+        raise HTTPException(
+            status_code=500,
+            detail="QWEN_VL_API_URL is not configured. Please set QWEN_VL_API_URL in your .env file."
+        )
+    
+    api_url = f"{QWEN_VL_API_URL.rstrip('/')}/replicate"
+    
     try:
-        if QWEN_VL_API_URL is None:
-            raise HTTPException(
-                status_code=500,
-                detail="QWEN_VL_API_URL is not configured. Please set QWEN_VL_API_URL in your .env file."
-            )
+        # Validate file types
+        if not reference_image.content_type or not reference_image.content_type.startswith("image/"):
+            raise HTTPException(status_code=400, detail="reference_image must be an image file")
         
-        # Construct the full URL
-        api_url = f"{QWEN_VL_API_URL.rstrip('/')}/replicate"
+        if not original_image.content_type or not original_image.content_type.startswith("image/"):
+            raise HTTPException(status_code=400, detail="original_image must be an image file")
+        
+        # Read file contents
+        reference_image_bytes = await reference_image.read()
+        original_image_bytes = await original_image.read()
+        
+        if not reference_image_bytes or len(reference_image_bytes) == 0:
+            raise HTTPException(status_code=400, detail="reference_image file is empty")
+        
+        if not original_image_bytes or len(original_image_bytes) == 0:
+            raise HTTPException(status_code=400, detail="original_image file is empty")
         
         print(f"\n📡 Forwarding request to: {api_url}")
-        print(f"   Request body keys: {list(body.keys()) if isinstance(body, dict) else 'N/A'}")
+        print(f"   user_prompt: {user_prompt[:100] if len(user_prompt) > 100 else user_prompt}...")
+        print(f"   reference_image: {reference_image.filename} ({len(reference_image_bytes)} bytes)")
+        print(f"   original_image: {original_image.filename} ({len(original_image_bytes)} bytes)")
+        
+        # Prepare multipart/form-data for forwarding
+        files = [
+            ('reference_image', (reference_image.filename or 'reference_image', reference_image_bytes, reference_image.content_type)),
+            ('original_image', (original_image.filename or 'original_image', original_image_bytes, original_image.content_type))
+        ]
+        
+        data = {
+            'user_prompt': user_prompt
+        }
         
         # Forward the request to QWEN_VL_API_URL/replicate
         response = requests.post(
             api_url,
-            json=body,
-            headers={"Content-Type": "application/json"},
+            files=files,
+            data=data,
             timeout=300  # 5 minutes timeout
         )
         
@@ -72,6 +104,8 @@ async def replicate(
             # If not JSON, return as text
             return {"response": response.text, "status_code": response.status_code}
         
+    except HTTPException:
+        raise
     except requests.exceptions.Timeout:
         print(f"❌ Request to {api_url} timed out")
         raise HTTPException(status_code=504, detail="Request to QWEN API timed out")
@@ -81,10 +115,7 @@ async def replicate(
             status_code=502,
             detail=f"Failed to connect to QWEN API: {str(e)}"
         )
-    except HTTPException:
-        raise
     except Exception as e:
         print(f"❌ Error: {str(e)}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
-
