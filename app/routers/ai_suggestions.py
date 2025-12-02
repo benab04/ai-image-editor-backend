@@ -62,7 +62,7 @@ async def get_suggestions(image: UploadFile = File(...)):
         )
 
 
-@router.post("/process", response_model=APIProcessResponse)
+@router.post("/process")
 async def process_suggestion(
     image: UploadFile = File(...),
     enhancement_prompt: str = Form(...),

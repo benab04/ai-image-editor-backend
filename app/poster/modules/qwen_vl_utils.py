@@ -76,7 +76,7 @@ def generate_with_qwen_vl(prompt: str, image_base64: str, max_tokens: int = 2048
             }
             
             try:
-                response = requests.post(QWEN_VL_URL, json=payload, timeout=timeout, verify=False)
+                response = requests.post(f'{QWEN_VL_URL}/generate', json=payload, timeout=timeout, verify=False)
             except requests.exceptions.SSLError as e:
                 logger.error(f"SSL error: {e}")
                 raise RuntimeError(f"SSL connection error: {e}") from e

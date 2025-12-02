@@ -13,8 +13,6 @@ from app.models.encryption import (
     EncryptedResponse
 )
 from app.models.doodle import (
-    DoodleRequest,
-    DoodleMetadata,
     DoodleResponse
 )
 
@@ -29,7 +27,5 @@ __all__ = [
     "EncryptedRequest",
     "EncryptedResponse",
     # Doodle
-    "DoodleRequest",
-    "DoodleMetadata",
     "DoodleResponse",
 ]

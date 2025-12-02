@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     QWEN_VL_URL: str = "/generate"
     QWEN_SIMPLE_API_URL: str = "/generate"
     CSRNET_URL: str="/enhance"
+    
+    # S2 Image Pipeline API URLs
+    QWEN3VL_API_URL: str = "https://rohan-iiciitkgp--qwen-vl-h100-prod-fastapi-app.modal.run"
+    QWEN3VL_API_ENDPOINT: str = "/generate-upload"
+    QWEN3VL_TIMEOUT: int = 60
+    # FLUX_URL is loaded from .env (same as other services)
 
     # AI Suggestions Configuration
     AI_SUGGESTIONS_ENABLED: bool = True

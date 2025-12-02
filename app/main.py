@@ -14,7 +14,6 @@ from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestion
 
 # Import Services & Models for Legacy Endpoints
 from app.models.style_transfer import StyleTransferByImageRequest, StyleTransferByTextRequest
-from app.models.doodle import DoodleRequest
 from app.services.style_transfer_service import StyleTransferService
 from app.services.doodle_service import DoodleService
 
@@ -69,7 +68,7 @@ async def health_check():
                 "process": "POST /api/v1/doodle",
             },
             "dnd": {
-                "relocate": "POST /api/dnd/relocate"
+                "relocate": "POST /api/v1/dnd/relocate"
             },
             "sam3": {
                 "segment": "POST /api/v1/sam3/segment",

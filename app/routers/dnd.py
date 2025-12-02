@@ -14,7 +14,7 @@ from app.services.dnd_service import DNDService
 
 
 router = APIRouter(
-    prefix="/api/dnd",
+    prefix="/api/v1/dnd",
     tags=["Drag and Drop"],
     responses={404: {"description": "Not found"}},
 )
@@ -33,7 +33,7 @@ class DNDResponse(BaseModel):
     metadata: dict
 
 
-@router.post("/relocate", response_model=DNDResponse)
+@router.post("/relocate")
 async def relocate_object(
     request_body: DNDRequest,
     x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
@@ -41,7 +41,7 @@ async def relocate_object(
     """
     Relocate an object in an image from old coordinates to new coordinates.
     
-    POST /api/dnd/relocate
+    POST /api/v1/dnd/relocate
     
     Args:
         request_body: Contains image_base64, old_coordinates, new_coordinates, and optional debug flag

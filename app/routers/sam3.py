@@ -21,7 +21,7 @@ router = APIRouter(
 )
 
 
-@router.post("/segment", response_model=SAM3SegmentResponse)
+@router.post("/segment")
 async def segment_image(request: SAM3SegmentRequest):
     """
     Segment an image using SAM3 with point prompts.
@@ -51,7 +51,7 @@ async def segment_image(request: SAM3SegmentRequest):
         )
         
         print("\n" + "="*50)
-        print(f"✅ SAM3 Segmentation Complete! ({result['metadata']['processing_time']}s)")
+        # print(f"✅ SAM3 Segmentation Complete! ({result['metadata']['processing_time']}s)")
         print("="*50 + "\n")
         
         return result
@@ -114,7 +114,7 @@ async def segment_image_with_box(request: SAM3SegmentBoxRequest):
         )
         
         print("\n" + "="*50)
-        print(f"✅ SAM3 Box Segmentation Complete! ({result['metadata']['processing_time']}s)")
+        # print(f"✅ SAM3 Box Segmentation Complete! ({result['metadata']['processing_time']}s)")
         print("="*50 + "\n")
         
         return result
