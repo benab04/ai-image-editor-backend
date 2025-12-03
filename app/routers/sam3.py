@@ -48,7 +48,8 @@ async def segment_image(
                 raise HTTPException(status_code=400, detail="Invalid JSON format for points")
 
         # 3. Process segmentation
-        result = SAM3Service.segment_with_points(
+        # CHANGED: Added 'await'
+        result = await SAM3Service.segment_with_points(
             image_bytes=file_content,
             points=points_list
         )
@@ -119,7 +120,8 @@ async def segment_image_with_box(
                 )
         
         # 5. Process segmentation
-        result = SAM3Service.segment_with_boxes(
+        # CHANGED: Added 'await'
+        result = await SAM3Service.segment_with_boxes(
             image_bytes=file_content,
             boxes=boxes_list,
             box_labels=box_labels_list
