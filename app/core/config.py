@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     QWEN_VL_URL: str = "/generate"
     QWEN_SIMPLE_API_URL: str = "/generate"
     CSRNET_URL: str="/enhance"
+    KK_URL: str="/generate"
     
     # S2 Image Pipeline API URLs
     QWEN3VL_API_URL: str = "/"
