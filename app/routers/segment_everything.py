@@ -18,7 +18,7 @@ router = APIRouter(
 )
 
 
-@router.post("/", response_model=SegmentEverythingResponse)
+@router.post("", response_model=SegmentEverythingResponse)
 async def segment_everything(
     file: Optional[UploadFile] = File(None, description="Upload image file"),
     image_base64: Optional[str] = Form(None, description="Base64 string of image"),
@@ -27,7 +27,7 @@ async def segment_everything(
     """
     Segment all objects in an image and return them as transparent layers.
     
-    POST /api/v1/segment-everything/
+    POST /api/v1/segment-everything
     
     Accepts either:
     1. Multipart file upload ('file')
@@ -37,8 +37,9 @@ async def segment_everything(
         print("\n" + "="*50)
         print("🎯 Segment Everything Request Received")
         print("="*50)
-        
+        print()
         image_bytes = None
+        print("FIle",file,"IMage_Base64",image_base64)
 
         # 1. Handle File Upload
         if file:

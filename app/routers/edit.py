@@ -20,7 +20,7 @@ router = APIRouter(
 )
 
 
-@router.post("/", response_model=EditResponse)
+@router.post("", response_model=EditResponse)
 async def edit_image(
     request_body: EditRequest,
     x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
@@ -28,7 +28,7 @@ async def edit_image(
     """
     Edit an image using AI and return segmented layers.
     
-    POST /api/v1/edit/
+    POST /api/v1/edit
     
     Flow:
     1. Uses Flux to edit the image based on prompt and mask

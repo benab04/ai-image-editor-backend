@@ -5,6 +5,7 @@ import os
 import httpx  # CHANGED: Replaced requests with httpx
 from typing import Dict, Any, List
 from dotenv import load_dotenv
+import base64
 
 # Import the segment_everything service to reuse its logic
 from app.services.segment_everything_service import SegmentEverythingService
@@ -44,12 +45,17 @@ class EditService:
         Returns:
             Base64 encoded edited image
         """
+
+        # print(original_image)
+        mask_image_ = mask_image.split(",")[1]
+        PREPEND_PROMPT = "only make changes in the image 1 region corresponding to the white region in image 2"
+
         payload = {
             "prompt": prompt,
             "num_inference_steps": num_inference_steps,
             "guidance_scale": guidance_scale,
             "seed": seed,
-            "images_base64": [original_image, mask_image]
+            "images_base64": [original_image, mask_image_]
         }
         
         # CHANGED: async with httpx
@@ -93,19 +99,28 @@ class EditService:
         
         # Call Flux to edit the image
         # CHANGED: Added 'await'
+
+
         edited_image = await EditService.call_flux_api(
             prompt=prompt,
             original_image=original_image,
             mask_image=mask_image
         )
+
+        if edited_image.startswith("data:image"):
+            edited_image = edited_image.split(",")[1]
+
+        image_bytes = base64.b64decode(edited_image)
         
         print("✅ Image editing complete!")
         
         # Step 2: Segment the edited image
         print("Step 2: Segmenting edited image...")
+
+
         
         # CHANGED: Added 'await' (Since we updated SegmentEverythingService to be async)
-        segmentation_result = await SegmentEverythingService.segment_everything(edited_image)
+        segmentation_result = await SegmentEverythingService.segment_everything(image_bytes)
         
         print(f"✅ Segmentation complete! {segmentation_result['total_layers']} layers extracted.")
         
