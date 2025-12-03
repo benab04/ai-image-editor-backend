@@ -3,8 +3,10 @@ Main FastAPI application entry point.
 Contains routes for Style Transfer, Doodle, and DND.
 """
 import traceback
-from fastapi import FastAPI, HTTPException
+import time
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 # Import Config
 from app.core.config import settings
@@ -23,6 +25,28 @@ app = FastAPI(
     description=settings.APP_DESCRIPTION,
     version=settings.APP_VERSION
 )
+
+Instrumentator().instrument(app).expose(app)
+
+# ==========================================
+#  YOUR NEW LOGGING MIDDLEWARE
+# ==========================================
+@app.middleware("http")
+async def log_execution_time(request: Request, call_next):
+    # 1. Record the start time
+    start_time = time.perf_counter()
+    
+    # 2. Let the request process (goes to your routers: doodle, style_transfer, etc.)
+    response = await call_next(request)
+    
+    # 3. Calculate time taken
+    process_time = time.perf_counter() - start_time
+    
+    # 4. Log it to the console (Terminal)
+    # This prints: "API: /api/v1/doodle/process | Time: 0.12345s"
+    print(f"API: {request.url.path} | Time: {process_time:.5f}s")
+    
+    return response
 
 # CORS middleware
 app.add_middleware(
