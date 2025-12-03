@@ -3,10 +3,14 @@ from typing import Dict, Any
 from langgraph.graph import StateGraph, END
 
 from app.poster.pipeline.state import PipelineState
-from app.poster.modules.planner import planner_node
+# CHANGED: Import the async version of planner
+from app.poster.modules.planner import planner_node_async
 from app.poster.modules.prompt_generation import generate_step1_prompt_node
 from app.poster.modules.gemini_nodes import gemini_node
-from app.poster.modules.flux_generation import flux_node
+# Note: Ensure this matches your file name (flux_generator vs flux_generation)
+# Based on previous context, it seemed to be flux_generator.py, but your import says flux_generation.
+# I will keep your import name to avoid breaking file paths.
+from app.poster.modules.flux_generation import flux_node 
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +34,12 @@ def build_graph() -> StateGraph:
     workflow = StateGraph(PipelineState)
     
     # Nodes
-    workflow.add_node("planner", planner_node)
+    # CHANGED: Use planner_node_async directly. 
+    # Since we are running the graph via ainvoke, async nodes are natively supported.
+    workflow.add_node("planner", planner_node_async)
+    
+    # These functions were converted to 'async def' in previous steps, 
+    # so they are automatically compatible with ainvoke.
     workflow.add_node("generate_prompt", generate_step1_prompt_node)
     workflow.add_node("gemini_json", gemini_node("step1"))
     workflow.add_node("flux_generation", flux_node("step1", "image_base64_input"))

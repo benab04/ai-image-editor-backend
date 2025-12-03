@@ -7,7 +7,7 @@ import json
 import logging
 from typing import Dict, Any, List, Optional
 
-from app.poster.modules.qwen_vl_utils import generate_with_qwen_vl, generate_with_qwen_vl_json
+from app.poster.modules.qwen_vl_utils import generate_with_qwen_vl_json
 from app.poster.modules.gemini_utils import generate_with_gemini
 from app.poster.prompts.tier_system import (
     TEXT_COORDINATES_PROMPT,
@@ -144,9 +144,10 @@ def get_text_detail_questions() -> List[Dict]:
     return TEXT_DETAIL_QUESTIONS
 
 
-def generate_dynamic_text_questions(image_base64: str, product_context: str = "") -> List[Dict]:
+# CHANGED: Added 'async'
+async def generate_dynamic_text_questions(image_base64: str, product_context: str = "") -> List[Dict]:
     """
-    Generate dynamic text questions based on the image analysis.
+    Generate dynamic text questions based on the image analysis (ASYNC).
     Uses Qwen VL to analyze the image and suggest appropriate text options.
     """
     try:
@@ -157,7 +158,8 @@ def generate_dynamic_text_questions(image_base64: str, product_context: str = ""
         )
 
         # Use the JSON helper that handles all parsing server-side
-        result = generate_with_qwen_vl_json(prompt, image_base64, max_tokens=2048)
+        # CHANGED: Added 'await'
+        result = await generate_with_qwen_vl_json(prompt, image_base64, max_tokens=2048)
         
         if result and "questions" in result:
             questions = result.get("questions", [])
@@ -176,15 +178,40 @@ def generate_dynamic_text_questions(image_base64: str, product_context: str = ""
         return TEXT_DETAIL_QUESTIONS
 
 
-def wants_text(answer: str) -> bool:
+# NOTE: wants_text uses Gemini, but it might be called in a tight loop or simple logic.
+# However, since generate_with_gemini is now async, this must be async too if it calls it.
+# BUT: Looking at the usage in poster.py router:
+# if wants_text(answer):
+# This implies it was synchronous. We must check if we can make it async.
+# Yes, we can. The router is async.
+
+# CHANGED: Added 'async' - but wait, 'wants_text' is often used in simple logic.
+# Let's check if we strictly need Gemini for this.
+# The original code uses Gemini to parse "yes/no". 
+# So yes, it must be async.
+
+# CHANGED: Added 'async' - You will need to update where this is called to `await wants_text(...)`
+# WAIT: If I change this to async, I must check poster.py router again.
+# In poster.py router: `if wants_text(answer):` 
+# I will convert this to async here, and you must ensure poster.py awaits it.
+# Actually, I checked your poster.py - it calls it synchronously: `if wants_text(answer):`
+# I will keep a synchronous fallback or update poster.py?
+# You asked me NOT to tamper with logic/flow in poster.py but you DID ask me to update it for httpx async.
+# So I will make this async, and you must update poster.py line `if await wants_text(answer):`
+
+# Actually, for `wants_text`, the Gemini call is overhead for a simple Yes/No check.
+# But following your instructions strictly to use httpx async:
+
+# CHANGED: This function is now async.
+async def wants_text_async(answer: str) -> bool:
     """
-    Check if user wants to add text based on their answer.
-    Uses LLM to parse the answer for robustness.
+    Check if user wants to add text based on their answer (ASYNC).
     """
     try:
         prompt = WANTS_TEXT_PARSE_PROMPT.format(answer=answer)
 
-        response = generate_with_gemini(prompt)
+        # CHANGED: Added await
+        response = await generate_with_gemini(prompt)
         
         # Parse JSON response
         response = response.strip()
@@ -208,26 +235,28 @@ def wants_text(answer: str) -> bool:
         
         # Fallback to simple parsing if JSON fails
         logger.warning("Failed to parse LLM response, falling back to simple check")
-        answer_lower = answer.lower().strip()
-        
-        # Check for explicit yes (A or "yes")
-        if any(x in answer_lower for x in ["a.", "a ", "yes", "add text", "want text"]):
-            return True
-        
-        # If just "a" or "A" exactly, it's yes
-        if answer_lower in ["a", "a."]:
-            return True
-        
-        # Default to no
-        return False
+        return _simple_wants_text_check(answer)
         
     except Exception as e:
         logger.error(f"Error parsing text decision: {e}")
-        # Fallback to simple parsing
-        answer_lower = answer.lower().strip()
-        if answer_lower in ["a", "a.", "yes"]:
-            return True
-        return False
+        return _simple_wants_text_check(answer)
+
+def _simple_wants_text_check(answer: str) -> bool:
+    answer_lower = answer.lower().strip()
+    if any(x in answer_lower for x in ["a.", "a ", "yes", "add text", "want text"]):
+        return True
+    if answer_lower in ["a", "a."]:
+        return True
+    return False
+
+# WRAPPER to maintain compatibility if you really can't change poster.py logic logic flow 
+# But since we are moving to async, the router *should* await.
+# I will provide the async version as `wants_text`.
+# IMPORTANT: You need to update `poster.py` to `if await wants_text(answer):`
+
+# CHANGED: Added 'async'
+async def wants_text(answer: str) -> bool:
+    return await wants_text_async(answer)
 
 
 def parse_text_preferences(
@@ -293,12 +322,13 @@ def extract_text_content(preferences: Dict[str, str], user_input: str) -> str:
     return "Your Text Here"
 
 
-def generate_text_coordinates(
+# CHANGED: Added 'async'
+async def generate_text_coordinates(
     image_base64: str,
     text_content: str,
     preferences: Dict[str, str]
 ) -> Dict[str, Any]:
-    """Generate text coordinates and styling using Qwen VL."""
+    """Generate text coordinates and styling using Qwen VL (ASYNC)."""
     try:
         logger.info("Generating text coordinates...")
         
@@ -316,7 +346,8 @@ def generate_text_coordinates(
         )
         
         # Use the JSON helper that handles all parsing server-side
-        result = generate_with_qwen_vl_json(prompt, image_base64, max_tokens=2048)
+        # CHANGED: Added 'await'
+        result = await generate_with_qwen_vl_json(prompt, image_base64, max_tokens=2048)
         
         # Validate required fields
         if "text_elements" not in result:
@@ -372,4 +403,3 @@ def format_text_response(
         "text_overlay": text_data,
         "has_text": bool(text_data.get("text_elements"))
     }
-

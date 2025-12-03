@@ -1,10 +1,9 @@
 import logging
-import requests
+import httpx  # CHANGED: Replaced requests with httpx
 import json
 import io
 import base64
 from typing import Dict, Any
-import os
 
 from app.poster.pipeline.state import PipelineState
 from app.poster.pipeline.config import MODAL_FLUX_URL
@@ -12,7 +11,8 @@ from app.poster.pipeline.config import MODAL_FLUX_URL
 logger = logging.getLogger(__name__)
 
 
-def generate_image_with_flux(image_base64: str, prompt_json: Dict[str, Any], seed: int = None) -> str:
+# CHANGED: Added 'async'
+async def generate_image_with_flux(image_base64: str, prompt_json: Dict[str, Any], seed: int = None) -> str:
     try:
         print("  📡 Calling Modal Flux-2 API (this may take 2-5 minutes)...")
         logger.info("Calling Modal Flux-2 API...")
@@ -23,7 +23,7 @@ def generate_image_with_flux(image_base64: str, prompt_json: Dict[str, Any], see
         # Construct payload exactly as requested
         payload = {
             "prompt": json.dumps(prompt_json),
-            "num_inference_steps": 10,
+            "num_inference_steps": 14,
             "guidance_scale": 2.5,
             "images_base64": images_list
         }
@@ -31,12 +31,13 @@ def generate_image_with_flux(image_base64: str, prompt_json: Dict[str, Any], see
         if seed is not None:
             payload["seed"] = seed
             
-        response = requests.post(
-            f'{MODAL_FLUX_URL}/generate',
-            json=payload,
-            headers={'Content-Type': 'application/json'},
-            timeout=300
-        )
+        # CHANGED: async with httpx
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            response = await client.post(
+                f'{MODAL_FLUX_URL}/generate',
+                json=payload,
+                headers={'Content-Type': 'application/json'}
+            )
         
         if response.status_code != 200:
             logger.error(f"Flux API error response: {response.text[:500]}")
@@ -68,7 +69,8 @@ def generate_image_with_flux(image_base64: str, prompt_json: Dict[str, Any], see
 
 
 def flux_node(step_name: str, input_image_key: str):
-    def _node(state: PipelineState) -> Dict[str, Any]:
+    # CHANGED: Added 'async' to the inner node function
+    async def _node(state: PipelineState) -> Dict[str, Any]:
         try:
             step_num = step_name.replace("step", "")
             print(f"\n🎨 FLUX STEP {step_num.upper()}: Generating image (this may take 2-5 minutes)...")
@@ -91,22 +93,15 @@ def flux_node(step_name: str, input_image_key: str):
                 prompt_json = prompt
             
             seed = int(step_num) * 1000 if step_num.isdigit() else None
-            generated_image = generate_image_with_flux(input_image, prompt_json, seed=seed)
             
-            # === NEW: save only as file and return path ===
-            image_store_dir = "/data/image_store"
-            os.makedirs(image_store_dir, exist_ok=True)
-            session_id = state.get("session_id", "unknown")
-            file_id = f"{session_id}_{step_name}"
-            file_path = os.path.join(image_store_dir, f"{file_id}.bin")
-            with open(file_path, "wb") as f:
-                f.write(base64.b64decode(generated_image))
-            print(f"🎨 ✓ Flux Step {step_name} completed - Image saved to {file_path}\n")
-            return {f"generated_image_path_{step_name}": f"FILE_REF:{file_path}"}
+            # CHANGED: Added 'await'
+            generated_image = await generate_image_with_flux(input_image, prompt_json, seed=seed)
+            
+            print(f"🎨 ✓ Flux Step {step_name} completed - Image generated!\n")
+            return {f"image_base64_{step_name}": generated_image}
             
         except Exception as e:
             logger.error(f"Error in flux_node {step_name}: {e}")
             raise RuntimeError(f"Error in flux_node {step_name}: {e}") from e
     
     return _node
-

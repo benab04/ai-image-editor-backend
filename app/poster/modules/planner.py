@@ -1,9 +1,15 @@
 import json
 import logging
-from typing import Dict, Any
+import asyncio
+from typing import Dict, Any, Optional
 
 from app.poster.pipeline.state import PipelineState
-from app.poster.modules.query_extraction import extract_query_parameters, get_missing_tier1_params
+from app.poster.modules.query_extraction import (
+    extract_query_parameters,
+    extract_text_parameters,
+    extract_product_details,
+    get_missing_tier1_params
+)
 from app.poster.modules.style_extraction import extract_style_from_reference
 from app.poster.modules.conversation_handler import (
     generate_initial_mcqs,
@@ -16,19 +22,23 @@ from app.poster.modules.conversation_handler import (
 
 logger = logging.getLogger(__name__)
 
+# CHANGED: Removed ThreadPoolExecutor. 
+# We rely on the Event Loop and httpx for parallelism now.
 
-def planner_node(state: PipelineState) -> Dict[str, Any]:
+async def planner_node_async(state: PipelineState) -> Dict[str, Any]:
     """
-    Planner node:
-    1. Extracts parameters from user's query
-    2. Checks if TIER-1 params are sufficient
-    3. Generates MCQ questions for missing params (flexible count)
+    Async planner node with parallel extraction agents:
+    Agent 1: Extract parameters from user's text query (LLM)
+    Agent 2: Analyze product image for details (Qwen VL)
+    Agent 3: Extract style from reference image (optional)
+    
+    All agents run in parallel using asyncio.gather.
     """
     try:
         print("\n" + "🧠 " + "=" * 76)
-        print("🧠 PLANNER - Parameter Extraction & Priority Check")
+        print("🧠 PLANNER - Parallel Agent Extraction & Priority Check")
         print("🧠 " + "=" * 76)
-        logger.info("=== Planner Node ===")
+        logger.info("=== Planner Node (Parallel) ===")
         
         # Check if we have enough info to proceed
         user_preferences = state.get("user_preferences", "")
@@ -44,27 +54,72 @@ def planner_node(state: PipelineState) -> Dict[str, Any]:
         # Get inputs
         user_prompt = state.get("user_prompt", "")
         image_base64 = state.get("image_base64_input", "")
-        mcq_retry_count = state.get("mcq_retry_count", 0)
+        reference_image = state.get("reference_image_base64", "")
         
-        # Extract parameters from query (includes product image analysis)
-        print("🧠 Analyzing user query and product image...")
-        extracted_params = extract_query_parameters(user_prompt, image_base64)
+        # Run extraction agents in parallel using asyncio
+        print("🧠 Launching parallel extraction agents...")
         
-        # Store product details separately if extracted
-        product_details = extracted_params.get("_product_details", {})
+        # CHANGED: Replaced Executor with direct coroutine calls
+        tasks = []
+        agent_names = []
+        
+        # Agent 1: Text parameter extraction (always runs)
+        print("  🔤 Agent 1: Text parameter extraction starting...")
+        # Note: extract_text_parameters must be 'async def'
+        tasks.append(extract_text_parameters(user_prompt))
+        agent_names.append("text_params")
+        
+        # Agent 2: Product image analysis (runs if image provided)
+        if image_base64:
+            print("  🖼️  Agent 2: Product image analysis starting...")
+            # Note: extract_product_details must be 'async def'
+            tasks.append(extract_product_details(image_base64))
+            agent_names.append("product_details")
+        
+        # Agent 3: Reference style extraction (runs if reference image provided)
+        if reference_image:
+            print("  🎨 Agent 3: Reference style extraction starting...")
+            # Note: extract_style_from_reference must be 'async def'
+            tasks.append(extract_style_from_reference(reference_image))
+            agent_names.append("style_params")
+        
+        # Wait for all agents to complete
+        print(f"🧠 Waiting for {len(tasks)} agent(s) to complete...")
+        # CHANGED: Use asyncio.gather directly on the coroutines
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Process results
+        extracted_params = {}
+        product_details = {}
+        style_params = {}
+        
+        for i, (name, result) in enumerate(zip(agent_names, results)):
+            if isinstance(result, Exception):
+                logger.error(f"Agent {name} failed: {result}")
+                print(f"  ⚠️ Agent {i+1} ({name}) failed: {result}")
+                continue
+                
+            if name == "text_params":
+                extracted_params = result or {}
+                print(f"  ✓ Agent 1 completed: {len({k: v for k, v in extracted_params.items() if v})} text parameters")
+            elif name == "product_details":
+                product_details = result or {}
+                print(f"  ✓ Agent 2 completed: {len(product_details)} product details")
+            elif name == "style_params":
+                style_params = result or {}
+                print(f"  ✓ Agent 3 completed: {len(style_params)} style parameters")
+        
+        # Merge all results
+        print("🧠 Merging results from all agents...")
+        
+        # Add product details if extracted
         if product_details:
             print("🧠 ✓ Product details extracted for preservation")
-            # Remove from extracted_params to avoid confusion
-            del extracted_params["_product_details"]
         
-        # Check for reference image and extract style if present
-        reference_image = state.get("reference_image_base64", "")
-        if reference_image:
-            print("🧠 Reference image detected - extracting style...")
-            style_params = extract_style_from_reference(reference_image)
-            if style_params:
-                print("🧠 ✓ Merging extracted style parameters")
-                extracted_params.update(style_params)
+        # Merge style params into extracted
+        if style_params:
+            print("🧠 ✓ Merging extracted style parameters")
+            extracted_params.update(style_params)
         
         # Log extracted
         non_empty = {k: v for k, v in extracted_params.items() if v}
@@ -83,9 +138,11 @@ def planner_node(state: PipelineState) -> Dict[str, Any]:
         else:
             print("🧠 ✓ All TIER-1 params specified by user")
         
-        # Generate MCQ questions for missing params
+        # Generate MCQ questions for missing params (sequential - needs merged params)
         print("🧠 Generating preference questions...")
-        questions = generate_initial_mcqs(
+        
+        # CHANGED: Added await
+        questions = await generate_initial_mcqs(
             user_prompt=user_prompt,
             extracted_params=extracted_params,
             image_base64=image_base64
@@ -111,7 +168,7 @@ def planner_node(state: PipelineState) -> Dict[str, Any]:
         return result
         
     except Exception as e:
-        logger.error(f"Error in planner_node: {e}")
+        logger.error(f"Error in planner_node_async: {e}")
         print(f"🧠 ❌ Error: {e}\n")
         # Return default questions on error
         return {
@@ -121,7 +178,138 @@ def planner_node(state: PipelineState) -> Dict[str, Any]:
         }
 
 
-def process_user_answers(state: dict, user_answer: str) -> Dict[str, Any]:
+def planner_node(state: PipelineState) -> Dict[str, Any]:
+    """
+    Sync wrapper for the async planner node.
+    """
+    try:
+        # Check if we're already in an event loop
+        try:
+            loop = asyncio.get_running_loop()
+            # If we're in a running loop, we create a task (though this wrapper shouldn't technically be called in async context)
+            # This is a compatibility layer.
+            if loop.is_running():
+                 # Use a thread executor only to bridge sync -> async if absolutely necessary
+                 # But ideally, the pipeline should call planner_node_async directly.
+                 import concurrent.futures
+                 with concurrent.futures.ThreadPoolExecutor() as pool:
+                    future = pool.submit(asyncio.run, planner_node_async(state))
+                    return future.result()
+        except RuntimeError:
+            return asyncio.run(planner_node_async(state))
+            
+    except Exception as e:
+        logger.error(f"Error in planner_node sync wrapper: {e}")
+        print(f"🧠 ❌ Error in sync wrapper: {e}\n")
+        # Fall back to sequential execution
+        return asyncio.run(_planner_node_sequential_async(state))
+
+
+# CHANGED: Made the fallback async as well, as dependencies are now async
+async def _planner_node_sequential_async(state: PipelineState) -> Dict[str, Any]:
+    """
+    Fallback sequential planner node (used if parallel fails).
+    """
+    try:
+        print("\n" + "🧠 " + "=" * 76)
+        print("🧠 PLANNER - Sequential Extraction (Fallback)")
+        print("🧠 " + "=" * 76)
+        logger.info("=== Planner Node (Sequential Fallback) ===")
+        
+        # Check if we have enough info to proceed
+        user_preferences = state.get("user_preferences", "")
+        if user_preferences:
+            try:
+                prefs = json.loads(user_preferences)
+                if prefs.get("_ready_to_generate"):
+                    print("🧠 ✓ Ready to generate - skipping questions\n")
+                    return {"awaiting_style_answers": False}
+            except:
+                pass
+        
+        # Get inputs
+        user_prompt = state.get("user_prompt", "")
+        image_base64 = state.get("image_base64_input", "")
+        
+        # Extract parameters sequentially
+        print("🧠 Analyzing user query and product image...")
+        
+        # CHANGED: Added await
+        extracted_params = await extract_query_parameters(user_prompt, image_base64)
+        
+        # Store product details separately if extracted
+        product_details = extracted_params.get("_product_details", {})
+        if product_details:
+            print("🧠 ✓ Product details extracted for preservation")
+            del extracted_params["_product_details"]
+        
+        # Check for reference image and extract style if present
+        reference_image = state.get("reference_image_base64", "")
+        if reference_image:
+            print("🧠 Reference image detected - extracting style...")
+            # CHANGED: Added await
+            style_params = await extract_style_from_reference(reference_image)
+            if style_params:
+                print("🧠 ✓ Merging extracted style parameters")
+                extracted_params.update(style_params)
+        
+        # Log extracted
+        non_empty = {k: v for k, v in extracted_params.items() if v}
+        if non_empty:
+            print(f"🧠 ✓ Extracted from query (HIGHEST PRIORITY):")
+            for key, value in non_empty.items():
+                print(f"   📌 {key}: {value}")
+        else:
+            print("🧠 No specific parameters found in query")
+        
+        # Check what TIER-1 params are missing
+        missing_tier1 = get_missing_tier1_params(extracted_params)
+        
+        if missing_tier1:
+            print(f"🧠 Missing TIER-1 params: {missing_tier1}")
+        else:
+            print("🧠 ✓ All TIER-1 params specified by user")
+        
+        # Generate MCQ questions for missing params
+        print("🧠 Generating preference questions...")
+        
+        # CHANGED: Added await
+        questions = await generate_initial_mcqs(
+            user_prompt=user_prompt,
+            extracted_params=extracted_params,
+            image_base64=image_base64
+        )
+        
+        print(f"🧠 ✓ Generated {len(questions)} MCQ questions")
+        for q in questions:
+            priority = q.get("priority", "MEDIUM")
+            print(f"   • {q.get('category', 'unknown')}: [{priority}]")
+        print()
+        
+        result = {
+            "style_questions": json.dumps(questions),
+            "extracted_params": json.dumps(extracted_params),
+            "awaiting_style_answers": True,
+            "mcq_retry_count": 0
+        }
+        
+        if product_details:
+            result["_product_details"] = product_details
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error in sequential planner_node: {e}")
+        print(f"🧠 ❌ Error: {e}\n")
+        return {
+            "style_questions": json.dumps(_get_fallback_mcqs()),
+            "awaiting_style_answers": True,
+            "mcq_retry_count": 0
+        }
+
+
+# CHANGED: Converted to async def
+async def process_user_answers(state: dict, user_answer: str) -> Dict[str, Any]:
     """
     Process user's answer (MCQ selection or free-form).
     Uses tier-based priority checking to decide if more questions are needed.
@@ -167,7 +355,8 @@ def process_user_answers(state: dict, user_answer: str) -> Dict[str, Any]:
         print(f"🧠 Round {current_round}/{MAX_QUESTION_ROUNDS}")
         
         # Evaluate answer with Gemini
-        evaluation = evaluate_user_answer(
+        # CHANGED: Added await
+        evaluation = await evaluate_user_answer(
             user_prompt=user_prompt,
             user_answer=user_answer,
             extracted_params=extracted_params,
@@ -216,12 +405,14 @@ def process_user_answers(state: dict, user_answer: str) -> Dict[str, Any]:
             if structured.get("user_specified"):
                 print(f"🧠 User specified (HIGHEST priority):")
                 for k, v in structured["user_specified"].items():
-                    print(f"   📌 {k}: {v.get('value', v)}")
+                    display_val = v.get('value', v) if isinstance(v, dict) else v
+                    print(f"   📌 {k}: {display_val}")
             
             if structured.get("user_choices"):
                 print(f"🧠 User MCQ choices (HIGH priority):")
                 for k, v in structured["user_choices"].items():
-                    print(f"   ✓ {k}: {v.get('value', v)}")
+                    display_val = v.get('value', v) if isinstance(v, dict) else v
+                    print(f"   ✓ {k}: {display_val}")
             
             merged["_ready_to_generate"] = True
             print()
@@ -238,7 +429,8 @@ def process_user_answers(state: dict, user_answer: str) -> Dict[str, Any]:
             
             print(f"🧠 Need more info for: {missing}")
             
-            follow_ups = generate_follow_up_mcqs(
+            # CHANGED: Added await
+            follow_ups = await generate_follow_up_mcqs(
                 user_prompt=user_prompt,
                 current_preferences=merged,
                 missing_params=missing,
@@ -263,7 +455,6 @@ def process_user_answers(state: dict, user_answer: str) -> Dict[str, Any]:
             "awaiting_style_answers": False,
             "user_preferences": json.dumps({"_ready_to_generate": True})
         }
-
 
 def _get_fallback_mcqs() -> list:
     """Fallback MCQs with priority markers if generation fails."""

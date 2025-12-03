@@ -8,7 +8,8 @@ from app.poster.prompts.tier_system import REFERENCE_STYLE_EXTRACTION_PROMPT
 logger = logging.getLogger(__name__)
 
 
-def extract_style_from_reference(reference_image_base64: str, quick_mode: bool = True) -> Dict[str, str]:
+# CHANGED: Added 'async'
+async def extract_style_from_reference(reference_image_base64: str, quick_mode: bool = True) -> Dict[str, str]:
 
     if not reference_image_base64:
         return {}
@@ -20,7 +21,8 @@ def extract_style_from_reference(reference_image_base64: str, quick_mode: bool =
         # SPEED: Use lower max_tokens for faster response
         max_tokens = 512 if quick_mode else 1024
         
-        result = generate_with_qwen_vl_json(
+        # CHANGED: Added 'await'
+        result = await generate_with_qwen_vl_json(
             REFERENCE_STYLE_EXTRACTION_PROMPT, 
             reference_image_base64, 
             max_tokens=max_tokens
