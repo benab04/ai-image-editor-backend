@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["generation"])
 
 
-@router.post("", response_model=GenerateResponse)
+@router.post("/generate", response_model=GenerateResponse)
 async def generate_image(
     file: UploadFile = File(...),
     prompt: str = Form(...),
@@ -130,7 +130,7 @@ async def generate_image(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/answers", response_model=ImageWithTextQuestionResponse)
+@router.post("/generate/answers", response_model=ImageWithTextQuestionResponse)
 async def submit_answers(request: AnswerRequest = Body(...)):
     """
     Step 2: Submit answers to MCQ questions (Style decision).
@@ -218,7 +218,7 @@ async def submit_answers(request: AnswerRequest = Body(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/text", response_model=ConversationResponse)
+@router.post("/generate/text", response_model=ConversationResponse)
 async def handle_text_decision(request: TextAnswerRequest = Body(...)):
     """
     Step 3: Handle user's decision about adding text.
@@ -286,7 +286,7 @@ async def handle_text_decision(request: TextAnswerRequest = Body(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/text/apply", response_model=TextCoordinatesResponse)
+@router.post("/generate/text/apply", response_model=TextCoordinatesResponse)
 async def apply_text(request: TextAnswerRequest = Body(...)):
     """
     Step 4: Generate text coordinates based on user preferences.

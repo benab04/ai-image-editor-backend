@@ -4,8 +4,8 @@ import json
 import logging
 from typing import Dict, Any, List, Optional
 
-from modules.gemini_utils import generate_with_gemini
-from prompts.tier_system import MCQ_GENERATION_PROMPT, EVALUATE_ANSWERS_PROMPT
+from app.poster.modules.gemini_utils import generate_with_gemini
+from app.poster.prompts.tier_system import MCQ_GENERATION_PROMPT, EVALUATE_ANSWERS_PROMPT
 
 logger = logging.getLogger(__name__)
 
