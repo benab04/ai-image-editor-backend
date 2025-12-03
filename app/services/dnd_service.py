@@ -256,7 +256,32 @@ class DNDService:
         inverted_mask_3channel = np.stack([inverted_mask] * 3, axis=-1)
         image_with_hole = original_array * inverted_mask_3channel
         
-        # Debug: Save Hole Image
+        # Step 3b: Create tight bounding box around the hole
+        print("Step 3b: Creating tight bounding box around hole...")
+        # Find bounding box of the expanded mask (where the hole is)
+        rows = np.any(mask_expanded, axis=1)
+        cols = np.any(mask_expanded, axis=0)
+        rmin_hole, rmax_hole = np.where(rows)[0][[0, -1]]
+        cmin_hole, cmax_hole = np.where(cols)[0][[0, -1]]
+        
+        # Crop the image with hole to the bounding box
+        image_with_hole_cropped = image_with_hole[rmin_hole:rmax_hole+1, cmin_hole:cmax_hole+1]
+                
+                # Convert cropped image to base64
+        image_with_hole_cropped_pil = Image.fromarray(image_with_hole_cropped.astype(np.uint8))
+        cropped_buffer = BytesIO()
+        image_with_hole_cropped_pil.save(cropped_buffer, format='PNG')
+        image_with_hole_cropped_base64 = base64.b64encode(cropped_buffer.getvalue()).decode('utf-8')
+
+        inpainted_base64 = image_with_hole_cropped_base64
+        # Also crop the mask for this region
+        mask_expanded_cropped = mask_expanded[rmin_hole:rmax_hole+1, cmin_hole:cmax_hole+1]
+        
+        # Debug: Save cropped versions
+        DNDService.save_debug_image(debug_folder, "05a_image_with_hole_cropped", image_with_hole_cropped)
+        DNDService.save_debug_image(debug_folder, "05b_mask_expanded_cropped", np.where(mask_expanded_cropped==1, 255, 0))
+        
+        # Debug: Save Hole Image (full)
         DNDService.save_debug_image(debug_folder, "05_image_with_hole", image_with_hole)
         
         # Step 4: Create Shifted Image (The "Drag & Drop" Math)
@@ -327,28 +352,29 @@ class DNDService:
         
         # Step 5: LaMa Inpainting (Fill the old hole)
         print("Step 5: Performing LaMa inpainting...")
-        mask_for_lama = (mask_expanded * 255).astype(np.uint8)
+        # mask_for_lama = (mask_expanded * 255).astype(np.uint8)
 
-        # Encode for API
-        image_pil = Image.fromarray(image_with_hole.astype(np.uint8))
-        image_buffer = BytesIO()
-        image_pil.save(image_buffer, format='JPEG')
-        image_base64_for_lama = base64.b64encode(image_buffer.getvalue()).decode('utf-8')
+        # # Encode for API
+        # image_pil = Image.fromarray(image_with_hole.astype(np.uint8))
+        # image_buffer = BytesIO()
+        # image_pil.save(image_buffer, format='JPEG')
+        # image_base64_for_lama = base64.b64encode(image_buffer.getvalue()).decode('utf-8')
 
-        mask_pil = Image.fromarray(mask_for_lama)
-        mask_buffer = BytesIO()
-        mask_pil.save(mask_buffer, format='PNG')
-        mask_base64_for_lama = base64.b64encode(mask_buffer.getvalue()).decode('utf-8')
+        # mask_pil = Image.fromarray(mask_for_lama)
+        # mask_buffer = BytesIO()
+        # mask_pil.save(mask_buffer, format='PNG')
+        # mask_base64_for_lama = base64.b64encode(mask_buffer.getvalue()).decode('utf-8')
 
-        # Call LaMa
-        inpainted_base64 = DNDService.call_lama_api(image_base64_for_lama, mask_base64_for_lama)
+        # # Call LaMa
+        # inpainted_base64 = DNDService.call_lama_api(image_base64_for_lama, mask_base64_for_lama)
         
         # Debug: Save LaMa Result
         DNDService.save_debug_image(debug_folder, "07_lama_inpainted", inpainted_base64, is_base64=True)
         
         # Step 6: Flux Shadow Removal
         print("Step 6: Calling Flux API for shadow removal...")
-        remove_shadow_prompt = "no translucent objects or smudges in the image"
+        # remove_shadow_prompt = "no translucent objects or smudges in the image"
+        remove_shadow_prompt = "Clean background. Remove the object completely. Fill the masked area with natural background details. Match lighting, texture, shadows and color. Make it seamless and realistic. Nothing should be placed in the masked area."
         
         flux_result_base64 = DNDService.call_flux_api(
             prompt=remove_shadow_prompt,
