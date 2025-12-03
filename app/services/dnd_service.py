@@ -123,8 +123,9 @@ class DNDService:
     # -------------------------------------------------------------------------
     
     @staticmethod
+    # CHANGED: Added 'async'
     async def call_sam3_api(image_bytes: bytes, points) -> dict:
-        """Call SAM3 API for segmentation using Multipart/Form-Data (Async)."""
+        """Call SAM3 API for segmentation using Multipart/Form-Data (ASYNC)."""
         # Prepare the file
         files = {
             'file': ('image.jpg', image_bytes, 'image/jpeg')
@@ -151,6 +152,7 @@ class DNDService:
             return response.json()
     
     @staticmethod
+    # CHANGED: Added 'async'
     async def call_flux_api(
         prompt: str, 
         images_base64: List[str], 
@@ -158,7 +160,7 @@ class DNDService:
         guidance_scale: float = 4.5, 
         seed: int = 42
     ) -> str:
-        """Call Flux API for image generation/fusion (Async)."""
+        """Call Flux API for image generation/fusion (ASYNC)."""
         payload = {
             "prompt": prompt,
             "num_inference_steps": num_inference_steps,
@@ -174,15 +176,16 @@ class DNDService:
                 json=payload,
                 headers={'Content-Type': 'application/json'}
             )
-            
+        
             if response.status_code != 200:
                 raise Exception(f"Flux API error: {response.text}")
             
             return response.json()["image"]
     
     @staticmethod
+    # CHANGED: Added 'async'
     async def call_lama_api(image_bytes: bytes, mask_bytes: bytes) -> bytes:
-        """Call LaMa API for inpainting (Async)."""
+        """Call LaMa API for inpainting (ASYNC)."""
         # Prepare files for multipart/form-data
         files = {
             'image': ('image.jpg', image_bytes, 'image/jpeg'),
@@ -208,6 +211,7 @@ class DNDService:
     # -------------------------------------------------------------------------
 
     @staticmethod
+    # CHANGED: Added 'async'
     async def relocate_object(
         image_bytes: bytes,
         old_coordinates: List[int],
@@ -227,13 +231,13 @@ class DNDService:
             debug_folder = DNDService.create_debug_folder()
             print(f"[DEBUG] Debug folder created: {debug_folder}")
         
-        # Decode original image ONCE at the start (directly from bytes, no base64 conversion needed)
+        # Decode original image ONCE at the start
         original_image = DNDService.decode_image_bytes(image_bytes).convert('RGB')
         original_array = np.array(original_image)
         
         # Step 1: SAM3 Segmentation
         print("Step 1: Calling SAM3 API for segmentation...")
-        # CHANGED: Added await
+        # CHANGED: Added 'await'
         sam3_result = await DNDService.call_sam3_api(image_bytes, [old_coordinates])
         
         # Extract and Clean Mask
@@ -261,7 +265,6 @@ class DNDService:
         
         # Step 3b: Create tight bounding box around the hole
         print("Step 3b: Creating tight bounding box around hole...")
-        # Find bounding box of the expanded mask (where the hole is)
         rows = np.any(mask_expanded, axis=1)
         cols = np.any(mask_expanded, axis=0)
         rmin_hole, rmax_hole = np.where(rows)[0][[0, -1]]
@@ -280,7 +283,6 @@ class DNDService:
         # Step 4: Create Shifted Image (The "Drag & Drop" Math)
         print("Step 4: Creating shifted image...")
         
-        # Extract object using original array (no need to reload)
         mask_3channel = np.stack([mask_binary] * 3, axis=-1)
         extracted_object = original_array * mask_3channel
         
@@ -330,7 +332,7 @@ class DNDService:
         # Debug: Save Hole at New Pos
         DNDService.save_debug_image(debug_folder, "06b_image_with_hole_at_new_position", image_with_hole_at_new_position)
         
-        # Store shifted object image for later use (keep as PIL Image, convert to base64 only when needed for Flux API)
+        # Store shifted object image for later use
         shifted_img_pil = Image.fromarray(new_image.astype(np.uint8))
         
         # Debug: Save Shifted Object
@@ -352,7 +354,7 @@ class DNDService:
         mask_bytes_for_lama = mask_buffer.getvalue()
 
         # Call LaMa
-        # CHANGED: Added await
+        # CHANGED: Added 'await'
         inpainted_bytes = await DNDService.call_lama_api(image_bytes_for_lama, mask_bytes_for_lama)
         
         # Decode inpainted result to PIL Image for processing
@@ -363,7 +365,6 @@ class DNDService:
         
         # Step 6: Flux Shadow Removal
         print("Step 6: Calling Flux API for shadow removal...")
-        # remove_shadow_prompt = "no translucent objects or smudges in the image"
         remove_shadow_prompt = "Clean background. Remove the object completely. Fill the masked area with natural background details. Match lighting, texture, shadows and color. Make it seamless and realistic. Nothing should be placed in the masked area."
         
         # Convert to base64 only for Flux API call
@@ -371,7 +372,7 @@ class DNDService:
         inpainted_image.save(inpainted_buffer, format='JPEG')
         inpainted_base64 = base64.b64encode(inpainted_buffer.getvalue()).decode('utf-8')
         
-        # CHANGED: Added await
+        # CHANGED: Added 'await'
         flux_result_base64 = await DNDService.call_flux_api(
             prompt=remove_shadow_prompt,
             images_base64=[inpainted_base64],
@@ -420,7 +421,7 @@ class DNDService:
         print("Step 7: Calling Flux API for fusion/blending...")
         fusion_prompt = "inpaint the second image using the first image and make the first image, make the object small or big depending on the size in the first image, blend the object naturally into the scene. also remove weird shadows or reflections, if any"
         
-        # CHANGED: Added await
+        # CHANGED: Added 'await'
         final_result_base64 = await DNDService.call_flux_api(
             prompt=fusion_prompt,
             images_base64=[shifted_img_base64, flux_result_with_hole_base64],
