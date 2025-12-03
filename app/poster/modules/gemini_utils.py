@@ -68,7 +68,7 @@ def generate_with_gemini(template: str, image_base64: Optional[str] = None, time
     # Llama 3.2 3B is TEXT-ONLY - do NOT include image data
     # Image data would make the prompt too long and cause OOM errors
     if image_base64:
-        logger.warning("image_base64 provided but Llama 3.2 3B is text-only - ignoring image data")
+        logger.debug("image_base64 provided but Llama 3.2 3B is text-only - ignoring image data (this is expected)")
     
     prompt = template
     

@@ -9,12 +9,13 @@ import traceback
 import re
 from app.ai_suggestions.prompts import SYSTEM_PROMPT_LUA
 from app.ai_suggestions.schemas import AIAnalysisResponse, ProcessResponse
+import os
 
 # 🔴 CONFIGURATION
 # Qwen-VL Endpoint (Analysis)
-MODAL_ENDPOINT = "https://rohan-iiciitkgp--qwen-vl-h100-prod-fastapi-app.modal.run/generate"
+MODAL_ENDPOINT = f"{os.environ.get('QWEN_VL_API_URL')}/generate"
 # Flux Endpoint (Processing)
-FLUX_ENDPOINT = "https://benabijucomposit-create--flux-2-production-fastapi-app.modal.run/generate"
+FLUX_ENDPOINT = f"{os.environ.get('FLUX_URL')}/generate"
 
 # Safeguard suffix to prevent hallucination during editing
 SAFEGUARD_SUFFIX = "Apply only this change. Leave everything else unchanged."
