@@ -4,7 +4,7 @@ Service for SAM3 Segmentation functionality
 import os
 import time
 import base64
-import requests
+import httpx  # CHANGED: Replaced requests with httpx
 import traceback
 import json
 import io
@@ -35,13 +35,14 @@ class SAM3Service:
             raise ValueError("Invalid image_base64 string provided")
     
     # -------------------------------------------------------------------------
-    # External API Wrappers
+    # External API Wrappers (NOW ASYNC)
     # -------------------------------------------------------------------------
     
     @staticmethod
-    def call_sam3_segment_api(image_bytes: bytes, points: Optional[List[List[int]]] = None) -> dict:
+    # CHANGED: Added 'async'
+    async def call_sam3_segment_api(image_bytes: bytes, points: Optional[List[List[int]]] = None) -> dict:
         """
-        Call SAM3 API for point-based segmentation using Multipart/Form-Data.
+        Call SAM3 API for point-based segmentation (ASYNC).
         """
         # Prepare the file
         files = {
@@ -55,26 +56,28 @@ class SAM3Service:
         
         api_url = f'{SAM3_URL}/segment' 
         
-        response = requests.post(
-            api_url,
-            files=files,
-            data=data,
-            timeout=120
-        )
+        # CHANGED: async with httpx
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                api_url,
+                files=files,
+                data=data
+            )
         
-        if response.status_code != 200:
-            raise Exception(f"SAM3 API error: {response.text}")
-        
-        return response.json()
+            if response.status_code != 200:
+                raise Exception(f"SAM3 API error: {response.text}")
+            
+            return response.json()
     
     @staticmethod
-    def call_sam3_segment_box_api(
+    # CHANGED: Added 'async'
+    async def call_sam3_segment_box_api(
         image_bytes: bytes, 
         boxes: List[List[int]], 
         box_labels: Optional[List[int]] = None
     ) -> dict:
         """
-        Call SAM3 API for bounding box-based segmentation using Multipart/Form-Data.
+        Call SAM3 API for bounding box-based segmentation (ASYNC).
         """
         files = {
             'file': ('image.jpg', image_bytes, 'image/jpeg')
@@ -92,29 +95,31 @@ class SAM3Service:
             base_url = base_url.rsplit("/segment", 1)[0]
         api_url = f"{base_url}/segment_box"
         
-        response = requests.post(
-            api_url,
-            files=files,
-            data=data,
-            timeout=120
-        )
+        # CHANGED: async with httpx
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                api_url,
+                files=files,
+                data=data
+            )
         
-        if response.status_code != 200:
-            raise Exception(f"SAM3 API error: {response.text}")
-        
-        return response.json()
+            if response.status_code != 200:
+                raise Exception(f"SAM3 API error: {response.text}")
+            
+            return response.json()
     
     # -------------------------------------------------------------------------
     # Core Logic
     # -------------------------------------------------------------------------
     
     @staticmethod
-    def segment_with_points(
+    # CHANGED: Added 'async'
+    async def segment_with_points(
         image_bytes: bytes,
         points: Optional[List[List[int]]] = None
     ) -> Dict[str, Any]:
         """
-        Perform image segmentation using point prompts with SAM3.
+        Perform image segmentation using point prompts with SAM3 (ASYNC).
         """
         start_time = time.time()
         
@@ -145,10 +150,11 @@ class SAM3Service:
         
         try:
             # Call SAM3 API (Raw Bytes)
-            result = SAM3Service.call_sam3_segment_api(image_bytes, points)
+            # CHANGED: Added 'await'
+            result = await SAM3Service.call_sam3_segment_api(image_bytes, points)
             processing_time = round(time.time() - start_time, 2)
             
-            # Post-processing logic (Same as before)
+            # Post-processing logic (CPU bound - runs synchronously, which is fine for short durations)
             mask_base64 = result["masks_base64"][1] 
             mask_base64 = keep_largest_white_region(mask_base64)
             mask_bytes_decoded = base64.b64decode(mask_base64)
@@ -165,7 +171,7 @@ class SAM3Service:
             if not np.any(rows) or not np.any(cols):
                  # Fallback for empty mask
                  print("⚠️ Warning: No mask found, returning empty result")
-                 # Logic for handling error or return original
+                 # Logic for handling error or return original if needed
             
             rmin, rmax = np.where(rows)[0][[0, -1]]
             cmin, cmax = np.where(cols)[0][[0, -1]]
@@ -212,13 +218,14 @@ class SAM3Service:
             raise Exception(error_msg)
     
     @staticmethod
-    def segment_with_boxes(
+    # CHANGED: Added 'async'
+    async def segment_with_boxes(
         image_bytes: bytes,
         boxes: List[List[int]],
         box_labels: Optional[List[int]] = None
     ) -> Dict[str, Any]:
         """
-        Perform image segmentation using bounding box prompts with SAM3.
+        Perform image segmentation using bounding box prompts with SAM3 (ASYNC).
         """
         start_time = time.time()
         
@@ -227,7 +234,8 @@ class SAM3Service:
         
         try:
             # Call SAM3 API (Raw Bytes)
-            sam3_result = SAM3Service.call_sam3_segment_box_api(image_bytes, boxes, box_labels)
+            # CHANGED: Added 'await'
+            sam3_result = await SAM3Service.call_sam3_segment_box_api(image_bytes, boxes, box_labels)
             
             processing_time = round(time.time() - start_time, 2)
             

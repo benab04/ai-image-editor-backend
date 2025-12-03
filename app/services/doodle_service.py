@@ -5,7 +5,7 @@ S2 Image Pipeline with Qwen3VL API and Flux API
 import os
 import time
 import base64
-import requests
+import httpx  # CHANGED: Replaced requests with httpx
 from io import BytesIO
 from PIL import Image
 import numpy as np
@@ -74,7 +74,8 @@ def numpy_to_pil_image(image: np.ndarray) -> Image.Image:
     return pil_image
 
 
-def call_qwen3vl_generate_upload(
+# CHANGED: Added 'async'
+async def call_qwen3vl_generate_upload(
     image1: Union[np.ndarray, str, Image.Image],
     image2: Union[np.ndarray, str, Image.Image],
     system_prompt: str,
@@ -87,27 +88,10 @@ def call_qwen3vl_generate_upload(
     timeout: Optional[int] = None
 ) -> dict:
     """
-    Make API call to Qwen3VL /generate-upload endpoint with 2 images and system prompt.
-    
-    Args:
-        image1: First input image as numpy array, PIL Image, or file path
-        image2: Second input image as numpy array, PIL Image, or file path
-        system_prompt: System prompt string
-        user_prompt: Optional user prompt string
-        api_url: Base API URL (defaults to settings)
-        api_key: Optional API key for authentication
-        max_tokens: Maximum tokens to generate
-        temperature: Sampling temperature
-        top_p: Top-p sampling parameter
-        timeout: Request timeout in seconds
-        
-    Returns:
-        API response as dictionary
+    Make API call to Qwen3VL /generate-upload endpoint (ASYNC).
     """
     # Use settings if not provided
-    
     api_url = settings.QWEN3VL_API_URL
-    
     timeout = settings.QWEN3VL_TIMEOUT
     
     # Construct full endpoint URL
@@ -175,13 +159,14 @@ def call_qwen3vl_generate_upload(
     start_time = time.time()
     
     try:
-        response = requests.post(
-            endpoint,
-            files=files,
-            data=data,
-            headers=headers,
-            timeout=timeout
-        )
+        # CHANGED: Use httpx.AsyncClient
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                endpoint,
+                files=files,
+                data=data,
+                headers=headers
+            )
         
         elapsed_time = time.time() - start_time
         
@@ -212,11 +197,11 @@ def call_qwen3vl_generate_upload(
         print(f"[Qwen3VL API] Request completed in {elapsed_time:.2f} seconds")
         return result
         
-    except requests.exceptions.Timeout:
+    except httpx.TimeoutException:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
         print(f"[Qwen3VL API] Request timed out after {elapsed_time:.2f} seconds")
         raise RuntimeError("Qwen3VL API request timed out")
-    except requests.exceptions.RequestException as e:
+    except httpx.RequestError as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
         print(f"[Qwen3VL API] Request failed after {elapsed_time:.2f} seconds: {e}")
         raise RuntimeError(f"Qwen3VL API request failed: {e}")
@@ -228,7 +213,8 @@ def call_qwen3vl_generate_upload(
         raise RuntimeError(f"Failed to call Qwen3VL API: {e}")
 
 
-def call_flux_api(
+# CHANGED: Added 'async'
+async def call_flux_api(
     image: Union[np.ndarray, str, Image.Image],
     prompt: str,
     system_prompt: Optional[str] = None,
@@ -240,28 +226,13 @@ def call_flux_api(
     timeout: Optional[int] = None
 ) -> np.ndarray:
     """
-    Make API call to FLUX API with input image and prompt for inpainting.
-    
-    Args:
-        image: Input image as numpy array, PIL Image, or file path
-        prompt: User prompt/inpainting command
-        system_prompt: Optional system prompt
-        api_url: Full API endpoint URL (defaults to FLUX_URL from .env)
-        api_key: Optional API key for authentication
-        num_inference_steps: Number of inference steps
-        guidance_scale: Guidance scale for generation
-        seed: Random seed for reproducibility
-        timeout: Request timeout in seconds
-        
-    Returns:
-        Generated image as numpy array (BGR format)
+    Make API call to FLUX API (ASYNC).
     """
     # Use FLUX_URL from .env if not provided
     if api_url is None:
         if FLUX_URL is None:
             raise ValueError(
-                "FLUX_URL is not configured. Please set FLUX_URL in your .env file. "
-                "Example: FLUX_URL=https://your-flux-api-url.modal.run"
+                "FLUX_URL is not configured. Please set FLUX_URL in your .env file."
             )
         api_url = FLUX_URL
     if timeout is None:
@@ -313,12 +284,13 @@ def call_flux_api(
     start_time = time.time()
     
     try:
-        response = requests.post(
-            api_url,
-            json=payload,
-            headers=headers,
-            timeout=timeout
-        )
+        # CHANGED: Use httpx.AsyncClient
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                api_url,
+                json=payload,
+                headers=headers
+            )
         
         elapsed_time = time.time() - start_time
         
@@ -388,11 +360,11 @@ def call_flux_api(
         print(f"[FLUX API] Request completed in {elapsed_time:.2f} seconds")
         return img_array
         
-    except requests.exceptions.Timeout:
+    except httpx.TimeoutException:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[FLUX API] Request timed out after {elapsed_time:.2f} seconds (timeout: {timeout}s)")
-        raise RuntimeError(f"FLUX API request timed out (timeout: {timeout}s)")
-    except requests.exceptions.RequestException as e:
+        print(f"[FLUX API] Request timed out after {elapsed_time:.2f} seconds")
+        raise RuntimeError(f"FLUX API request timed out")
+    except httpx.RequestError as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
         print(f"[FLUX API] Request failed after {elapsed_time:.2f} seconds: {e}")
         raise RuntimeError(f"FLUX API request failed: {e}")
@@ -415,29 +387,15 @@ class S2Pipeline:
         """Initialize the pipeline."""
         pass
     
-    def process_sketch(
+    # CHANGED: Added 'async'
+    async def process_sketch(
         self,
         doodle_image: np.ndarray,
         sketched_image: np.ndarray,
         image_context: Optional[str] = None
     ) -> Dict:
         """
-        Process sketch through the complete pipeline.
-        
-        Flow:
-        1. Extract sketch intent from both images using Qwen3VL 8B API
-           - Sends both doodle_image and sketched_image to Qwen3VL for better context
-        2. Generate final image with Flux inpainting (sketched image + sketch intent)
-        
-        Args:
-            doodle_image: Doodle/sketch image (black strokes on white background) - sent to Qwen3VL
-            sketched_image: Combined sketched image (original + sketch) - sent to both Qwen3VL and Flux
-            image_context: Optional context about the original image (for Flux prompt)
-            
-        Returns:
-            Dictionary containing:
-                - inpainting_command: Extracted inpainting command from Qwen3VL
-                - final_image: Generated image from Flux (numpy array)
+        Process sketch through the complete pipeline (ASYNC).
         """
         # Validate inputs
         if doodle_image is None or sketched_image is None:
@@ -455,8 +413,8 @@ class S2Pipeline:
             
             user_prompt = "What object do you see in these images?"
             
-            # Call Qwen3VL API
-            result = call_qwen3vl_generate_upload(
+            # CHANGED: Added 'await'
+            result = await call_qwen3vl_generate_upload(
                 image1=doodle_image,
                 image2=sketched_image,
                 system_prompt=system_prompt,
@@ -503,8 +461,8 @@ STRICT RULES:
 - Don't alter the original image context.
 - Don't alter the image overall keep the originality of the image and then just add the object in the place of the sketched region."""
             
-            # Call FLUX API
-            final_image = call_flux_api(
+            # CHANGED: Added 'await'
+            final_image = await call_flux_api(
                 image=sketched_image,
                 prompt=inpainting_command,
                 system_prompt=flux_system_prompt,
@@ -546,32 +504,23 @@ class DoodleService:
     """Service class for doodle processing operations using S2 Image Pipeline"""
     
     @staticmethod
-    def process_doodle(
+    # CHANGED: Added 'async'
+    async def process_doodle(
         doodle_file_bytes: bytes,
         sketched_file_bytes: bytes,
         image_context: Optional[str] = None
     ) -> dict:
         """
-        Process sketch through the S2 Image Pipeline.
-        
-        Uses Qwen3VL 8B API for sketch intent extraction and Flux API for inpainting.
-        
-        Args:
-            doodle_file_bytes: Doodle/sketch image file bytes (black strokes on white background)
-            sketched_file_bytes: Combined sketched image file bytes (original + sketch)
-            image_context: Optional context about the original image
-            
-        Returns:
-            Dictionary containing result image and metadata
+        Process sketch through the S2 Image Pipeline (ASYNC).
         """
         start_time = time.time()
         
         try:
-            # Convert file bytes to PIL Images
+            # Convert file bytes to PIL Images (CPU Bound, kept synchronous for simplicity)
             doodle_img = Image.open(BytesIO(doodle_file_bytes)).convert('RGB')
             sketched_img = Image.open(BytesIO(sketched_file_bytes)).convert('RGB')
             
-            # Convert PIL Images to numpy arrays (BGR format for OpenCV)
+            # Convert PIL Images to numpy arrays
             doodle_array = np.array(doodle_img)
             if len(doodle_array.shape) == 3 and doodle_array.shape[2] == 3:
                 doodle_array = cv2.cvtColor(doodle_array, cv2.COLOR_RGB2BGR)
@@ -582,7 +531,8 @@ class DoodleService:
             
             # Process through S2 pipeline
             pipeline = S2Pipeline()
-            result = pipeline.process_sketch(
+            # CHANGED: Added 'await'
+            result = await pipeline.process_sketch(
                 doodle_image=doodle_array,
                 sketched_image=sketched_array,
                 image_context=image_context

@@ -66,7 +66,8 @@ async def process_doodle(
             raise HTTPException(status_code=400, detail="sketched_image file is empty")
         
         # Process sketch through S2 pipeline
-        result = DoodleService.process_doodle(
+        # CHANGED: Added 'await' because the service method is now async
+        result = await DoodleService.process_doodle(
             doodle_file_bytes,
             sketched_file_bytes,
             image_context
