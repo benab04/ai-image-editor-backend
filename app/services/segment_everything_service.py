@@ -4,12 +4,13 @@ Service for Segment Everything functionality
 import os
 import io
 import base64
-import httpx  # CHANGED: Replaced requests with httpx
+import httpx
 import numpy as np
 import cv2
 from PIL import Image
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
+from fastapi.concurrency import run_in_threadpool
 
 load_dotenv()
 
@@ -26,12 +27,6 @@ class SegmentEverythingService:
     def keep_largest_white_region(mask_base64: str) -> str:
         """
         Keeps only the largest white (connected) region in the mask.
-        
-        Args:
-            mask_base64: Base64 encoded mask image
-            
-        Returns:
-            Base64 encoded mask with only the largest white region
         """
         # Decode mask
         mask_bytes = base64.b64decode(mask_base64)
@@ -61,26 +56,21 @@ class SegmentEverythingService:
     
     @staticmethod
     # CHANGED: Added 'async'
-    async def call_sam3_create_masks(image_base64: str) -> List[str]:
+    async def call_sam3_create_masks(image_bytes: bytes) -> List[str]:
         """
         Call SAM3 API to create masks for all objects (ASYNC).
-        
-        Args:
-            image_base64: Base64 encoded image
-            
-        Returns:
-            List of base64 encoded masks
+        Sends raw bytes as multipart/form-data.
         """
-        payload = {
-            "image_base64": image_base64
+        # CHANGED: Prepare multipart/form-data instead of JSON
+        files = {
+            'file': ('input_image.jpg', image_bytes, 'image/jpeg')
         }
         
         # CHANGED: async with httpx
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
                 SAM3_CREATE_MASKS_URL,
-                json=payload,
-                headers={'Content-Type': 'application/json'}
+                files=files  # Sending as file upload
             )
         
             if response.status_code != 200:
@@ -91,18 +81,12 @@ class SegmentEverythingService:
     
     @staticmethod
     def extract_layer_from_mask(
-        original_image_base64: str,
+        original_image_bytes: bytes,
         mask_base64: str
-    ) -> Dict[str, str]:
+    ) -> Optional[Dict[str, str]]:
         """
         Extract a transparent RGBA layer from the original image using a mask.
-        
-        Args:
-            original_image_base64: Base64 encoded original image
-            mask_base64: Base64 encoded mask
-            
-        Returns:
-            Dictionary with layer_image and mask_image (both base64)
+        (CPU Bound task)
         """
         # Clean mask - keep only largest white region
         cleaned_mask_base64 = SegmentEverythingService.keep_largest_white_region(mask_base64)
@@ -140,9 +124,8 @@ class SegmentEverythingService:
         cmin = max(0, cmin - padding_x)
         cmax = min(mask_binary.shape[1] - 1, cmax + padding_x)
         
-        # Load original image
-        image_bytes = base64.b64decode(original_image_base64)
-        image = Image.open(io.BytesIO(image_bytes))
+        # Load original image (Directly from bytes now)
+        image = Image.open(io.BytesIO(original_image_bytes))
         original_array = np.array(image.convert('RGB'))
         
         # Create RGBA image with transparent background
@@ -167,45 +150,45 @@ class SegmentEverythingService:
             "layer_image": layer_image_base64,
             "mask_image": cleaned_mask_base64
         }
-    
+        
     @staticmethod
-    # CHANGED: Added 'async'
-    async def segment_everything(image_base64: str) -> Dict[str, Any]:
+    def _process_all_masks(image_bytes: bytes, masks: List[str]) -> List[Dict[str, str]]:
         """
-        Main pipeline: Segment all objects in an image.
-        
-        Flow:
-        1. Call SAM3 create-masks API
-        2. For each mask:
-           - Keep largest white region
-           - Extract object with transparent background
-           - Crop to bounding box with padding
-        3. Return list of layers
-        
-        Args:
-            image_base64: Base64 encoded input image
-            
-        Returns:
-            Dictionary with layers list and metadata
+        Helper function to run the loop of layer extraction on a separate thread.
+        This prevents the heavy loop from blocking the event loop.
         """
-        print("Step 1: Calling SAM3 API to create masks...")
-        # CHANGED: Added 'await'
-        masks = await SegmentEverythingService.call_sam3_create_masks(image_base64)
-        
-        print(f"Step 2: Processing {len(masks)} masks...")
         layers = []
-        
         for idx, mask_base64 in enumerate(masks):
-            print(f"  Processing mask {idx + 1}/{len(masks)}...")
-            
             layer_data = SegmentEverythingService.extract_layer_from_mask(
-                original_image_base64=image_base64,
+                original_image_bytes=image_bytes,
                 mask_base64=mask_base64
             )
             
             # Skip empty masks
             if layer_data is not None:
                 layers.append(layer_data)
+        return layers
+    
+    @staticmethod
+    # CHANGED: Added 'async' and accept bytes
+    async def segment_everything(image_bytes: bytes) -> Dict[str, Any]:
+        """
+        Main pipeline: Segment all objects in an image.
+        Accepts raw image bytes.
+        """
+        print("Step 1: Calling SAM3 API to create masks...")
+        
+        # CHANGED: Call with bytes (triggers multipart upload internally)
+        masks = await SegmentEverythingService.call_sam3_create_masks(image_bytes)
+        
+        print(f"Step 2: Processing {len(masks)} masks...")
+        
+        # CHANGED: Offload the loop to a threadpool because extracting layers is CPU heavy
+        layers = await run_in_threadpool(
+            SegmentEverythingService._process_all_masks,
+            image_bytes,
+            masks
+        )
         
         print(f"✅ Segmentation Complete! Extracted {len(layers)} layers.")
         
