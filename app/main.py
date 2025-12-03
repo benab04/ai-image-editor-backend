@@ -6,7 +6,7 @@ import traceback
 import time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-# from prometheus_fastapi_instrumentator import Instrumentator
+from prometheus_fastapi_instrumentator import Instrumentator
 
 # Import Config
 from app.core.config import settings
@@ -26,7 +26,7 @@ app = FastAPI(
     version=settings.APP_VERSION
 )
 
-# Instrumentator().instrument(app).expose(app)
+Instrumentator().instrument(app).expose(app)
 
 # ==========================================
 #  YOUR NEW LOGGING MIDDLEWARE
