@@ -15,6 +15,16 @@ from app.models.encryption import (
 from app.models.doodle import (
     DoodleResponse
 )
+from app.models.segment_everything import (
+    SegmentEverythingRequest,
+    SegmentEverythingResponse,
+    LayerMask
+)
+from app.models.edit import (
+    EditRequest,
+    EditResponse,
+    LayerMaskPair
+)
 
 __all__ = [
     # Style Transfer
@@ -28,4 +38,12 @@ __all__ = [
     "EncryptedResponse",
     # Doodle
     "DoodleResponse",
+    # Segment Everything
+    "SegmentEverythingRequest",
+    "SegmentEverythingResponse",
+    "LayerMask",
+    # Edit
+    "EditRequest",
+    "EditResponse",
+    "LayerMaskPair",
 ]
