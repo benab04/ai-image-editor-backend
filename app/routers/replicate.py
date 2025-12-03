@@ -4,7 +4,7 @@ Forwards requests to QWEN_VL_API_URL/replicate
 """
 import os
 import traceback
-import requests
+import httpx  # CHANGED: Replaced requests with httpx
 from typing import Optional
 from fastapi import APIRouter, HTTPException, File, UploadFile, Form
 
@@ -38,14 +38,6 @@ async def replicate(
     POST /api/v1/replicate
     
     This endpoint accepts multipart/form-data and forwards it to QWEN_VL_API_URL/replicate.
-    
-    Args:
-        user_prompt: User prompt text (form field)
-        reference_image: Reference image file (multipart/form-data)
-        original_image: Original image file (multipart/form-data)
-    
-    Returns:
-        Response from QWEN_VL_API_URL/replicate (as-is)
     """
     # Construct the full URL early for error messages
     if QWEN_VL_API_URL is None:
@@ -90,12 +82,13 @@ async def replicate(
         }
         
         # Forward the request to QWEN_VL_API_URL/replicate
-        response = requests.post(
-            api_url,
-            files=files,
-            data=data,
-            timeout=300  # 5 minutes timeout
-        )
+        # CHANGED: Use httpx.AsyncClient with await
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            response = await client.post(
+                api_url,
+                files=files,
+                data=data
+            )
         
         # Return the response as-is
         if response.headers.get("content-type", "").startswith("application/json"):
@@ -106,10 +99,10 @@ async def replicate(
         
     except HTTPException:
         raise
-    except requests.exceptions.Timeout:
+    except httpx.TimeoutException: # CHANGED: Handle httpx timeout
         print(f"❌ Request to {api_url} timed out")
         raise HTTPException(status_code=504, detail="Request to QWEN API timed out")
-    except requests.exceptions.RequestException as e:
+    except httpx.RequestError as e: # CHANGED: Handle httpx request error
         print(f"❌ Request to {api_url} failed: {e}")
         raise HTTPException(
             status_code=502,
