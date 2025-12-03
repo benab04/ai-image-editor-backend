@@ -1,0 +1,113 @@
+"""
+Service for Edit functionality
+"""
+import os
+import requests
+from typing import Dict, Any, List
+from dotenv import load_dotenv
+
+# Import the segment_everything service to reuse its logic
+from app.services.segment_everything_service import SegmentEverythingService
+
+load_dotenv()
+
+FLUX_URL = f'{os.getenv("FLUX_URL")}/generate'
+
+
+class EditService:
+    """
+    Service class for image editing with AI.
+    Combines Flux editing with automatic segmentation.
+    """
+    
+    @staticmethod
+    def call_flux_api(
+        prompt: str,
+        original_image: str,
+        mask_image: str,
+        num_inference_steps: int = 10,
+        guidance_scale: float = 4.5,
+        seed: int = 42
+    ) -> str:
+        """
+        Call Flux API for image editing.
+        
+        Args:
+            prompt: Edit instruction
+            original_image: Base64 encoded original image
+            mask_image: Base64 encoded mask image
+            num_inference_steps: Number of inference steps
+            guidance_scale: Guidance scale for generation
+            seed: Random seed
+            
+        Returns:
+            Base64 encoded edited image
+        """
+        payload = {
+            "prompt": prompt,
+            "num_inference_steps": num_inference_steps,
+            "guidance_scale": guidance_scale,
+            "seed": seed,
+            "images_base64": [original_image, mask_image]
+        }
+        
+        response = requests.post(
+            FLUX_URL,
+            json=payload,
+            headers={'Content-Type': 'application/json'},
+            timeout=120
+        )
+        
+        if response.status_code != 200:
+            raise Exception(f"Flux API error: {response.text}")
+        
+        return response.json()["image"]
+    
+    @staticmethod
+    def edit_and_segment(
+        original_image: str,
+        mask_image: str,
+        prompt: str
+    ) -> Dict[str, Any]:
+        """
+        Main pipeline: Edit image with Flux, then segment all objects.
+        
+        Flow:
+        1. Call Flux API to edit the image
+        2. Pass edited image through segment-everything pipeline
+        3. Return edited image + new layers
+        
+        Args:
+            original_image: Base64 encoded original image
+            mask_image: Base64 encoded mask image
+            prompt: Edit instruction
+            
+        Returns:
+            Dictionary with edited_image and new_layers
+        """
+        print("Step 1: Calling Flux API for image editing...")
+        print(f"  Prompt: {prompt}")
+        
+        # Call Flux to edit the image
+        edited_image = EditService.call_flux_api(
+            prompt=prompt,
+            original_image=original_image,
+            mask_image=mask_image
+        )
+        
+        print("✅ Image editing complete!")
+        
+        # Step 2: Segment the edited image
+        print("Step 2: Segmenting edited image...")
+        
+        segmentation_result = SegmentEverythingService.segment_everything(edited_image)
+        
+        print(f"✅ Segmentation complete! {segmentation_result['total_layers']} layers extracted.")
+        
+        # Return combined result
+        return {
+            "success": True,
+            "edited_image": edited_image,
+            "new_layers": segmentation_result["layers"],
+            "message": "Edit complete"
+        }

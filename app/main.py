@@ -12,7 +12,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from app.core.config import settings
 
 # Import Routers
-from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestions, replicate
+from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestions, replicate, segment_everything, edit
 
 # Import Services & Models for Legacy Endpoints
 from app.models.style_transfer import StyleTransferByImageRequest, StyleTransferByTextRequest
@@ -58,13 +58,15 @@ app.add_middleware(
 )
 
 # Include Routers
-app.include_router(style_transfer.router)   # /api/v1/style-transfer/*
-app.include_router(doodle.router)           # /api/v1/doodle/*
-app.include_router(dnd.router)              # /api/v1/dnd/*
-app.include_router(sam3.router)              # /api/v1/sam3/*
-app.include_router(poster.router)           # /api/v1/poster/*
-app.include_router(ai_suggestions.router)    #/api/v1/ai/*
-app.include_router(replicate.router)         # /api/v1/replicate/*
+app.include_router(style_transfer.router)        # /api/v1/style-transfer/*
+app.include_router(doodle.router)                # /api/v1/doodle/*
+app.include_router(dnd.router)                   # /api/v1/dnd/*
+app.include_router(sam3.router)                  # /api/v1/sam3/*
+app.include_router(poster.router)                # /api/v1/poster/*
+app.include_router(ai_suggestions.router)        # /api/v1/ai/*
+app.include_router(replicate.router)             # /api/v1/replicate/*
+app.include_router(segment_everything.router)    # /api/v1/segment-everything/*
+app.include_router(edit.router)                  # /api/v1/edit/*
 
 @app.get("/")
 async def root():
@@ -108,6 +110,12 @@ async def health_check():
             "Ai-Suggestions":{
                 "suggestions": "POST /api/v1/ai/suggestions",
                 "apply": "POST /api/v1/ai/process"
+            },
+            "segment_everything": {
+                "segment": "POST /api/v1/segment-everything/"
+            },
+            "edit": {
+                "edit_and_segment": "POST /api/v1/edit/"
             }
         }
     }
