@@ -4,13 +4,13 @@ from langgraph.graph import StateGraph, END
 
 from app.poster.pipeline.state import PipelineState
 # CHANGED: Import the async version of planner
-from app.poster.nodes.planner import planner_node_async
-from app.poster.nodes.prompt_generation import generate_step1_prompt_node
-from app.poster.nodes.gemini_nodes import gemini_node
+from app.poster.modules.planner import planner_node_async
+from app.poster.modules.prompt_generation import generate_step1_prompt_node
+from app.poster.modules.gemini_nodes import gemini_node
 # Note: Ensure this matches your file name (flux_generator vs flux_generation)
 # Based on previous context, it seemed to be flux_generator.py, but your import says flux_generation.
 # I will keep your import name to avoid breaking file paths.
-from app.poster.nodes.flux_generator import flux_node 
+from app.poster.modules.flux_generation import flux_node 
 
 logger = logging.getLogger(__name__)
 
