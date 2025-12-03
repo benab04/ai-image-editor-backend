@@ -105,10 +105,10 @@ def call_qwen3vl_generate_upload(
         API response as dictionary
     """
     # Use settings if not provided
-    if api_url is None:
-        api_url = settings.QWEN3VL_API_URL
-    if timeout is None:
-        timeout = settings.QWEN3VL_TIMEOUT
+    
+    api_url = settings.QWEN3VL_API_URL
+    
+    timeout = settings.QWEN3VL_TIMEOUT
     
     # Construct full endpoint URL
     endpoint = f"{api_url.rstrip('/')}{settings.QWEN3VL_API_ENDPOINT}"
