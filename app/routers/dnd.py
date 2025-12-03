@@ -2,7 +2,6 @@
 API Router for Drag and Drop (DND) / Object Relocation endpoints
 """
 import traceback
-import base64
 import json
 from typing import Optional, List
 
@@ -59,9 +58,8 @@ async def relocate_object(
         JSON with base64 encoded result image
     """
     try:
-        # Read and convert uploaded file to base64
+        # Read uploaded file contents
         file_contents = await file.read()
-        image_base64 = base64.b64encode(file_contents).decode('utf-8')
         
         # Parse JSON coordinates
         old_coords = json.loads(old_coordinates)
@@ -73,9 +71,9 @@ async def relocate_object(
         print(f"📍 Old coordinates: {old_coords}")
         print(f"📍 New coordinates: {new_coords}")
         
-        # Process relocation using the Service
+        # Process relocation using the Service (pass file bytes directly)
         result = DNDService.relocate_object(
-            image_base64=image_base64,
+            image_bytes=file_contents,
             old_coordinates=old_coords,
             new_coordinates=new_coords,
             enable_debug=debug

@@ -4,6 +4,7 @@ Service for Drag and Drop (DND) / Object Relocation functionality
 import os
 import sys
 import base64
+import json
 import requests
 import numpy as np
 import cv2
@@ -110,23 +111,38 @@ class DNDService:
             return Image.open(BytesIO(image_bytes))
         except Exception:
             raise ValueError("Invalid image_base64 string provided")
+    
+    @staticmethod
+    def decode_image_bytes(image_bytes: bytes) -> Image.Image:
+        """Helper to decode image bytes to PIL Image."""
+        try:
+            return Image.open(BytesIO(image_bytes))
+        except Exception:
+            raise ValueError("Invalid image bytes provided")
 
     # -------------------------------------------------------------------------
     # External API Wrappers
     # -------------------------------------------------------------------------
     
     @staticmethod
-    def call_sam3_api(image_base64: str, points: List[List[int]]) -> dict:
-        """Call SAM3 API for segmentation."""
-        payload = {
-            "image_base64": image_base64,
-            "points": points,
+    def call_sam3_api(image_bytes: bytes, points) -> dict:
+        """Call SAM3 API for segmentation using Multipart/Form-Data."""
+        # Prepare the file
+        files = {
+            'file': ('image.jpg', image_bytes, 'image/jpeg')
         }
         
+        data = {}
+        if points:
+            # Stringify for form-data
+            data['points'] = json.dumps(points)
+        
+        api_url = f'{SAM3_URL}'
+        
         response = requests.post(
-            SAM3_URL,
-            json=payload,
-            headers={'Content-Type': 'application/json'},
+            api_url,
+            files=files,
+            data=data,
             timeout=120
         )
         
@@ -165,12 +181,8 @@ class DNDService:
         return response.json()["image"]
     
     @staticmethod
-    def call_lama_api(image_base64: str, mask_base64: str) -> str:
+    def call_lama_api(image_bytes: bytes, mask_bytes: bytes) -> bytes:
         """Call LaMa API for inpainting."""
-        # Decode base64 to image bytes
-        image_bytes = base64.b64decode(image_base64)
-        mask_bytes = base64.b64decode(mask_base64)
-        
         # Prepare files for multipart/form-data
         files = {
             'image': ('image.jpg', image_bytes, 'image/jpeg'),
@@ -187,7 +199,8 @@ class DNDService:
             raise Exception(f"LaMa API error: {response.text}")
         
         result = response.json()
-        return result["image_base64"]
+        # Decode base64 response to bytes
+        return base64.b64decode(result["image_base64"])
 
     # -------------------------------------------------------------------------
     # Core Logic
@@ -425,7 +438,7 @@ class DNDService:
 
     @staticmethod
     def relocate_object(
-        image_base64: str,
+        image_bytes: bytes,
         old_coordinates: List[int],
         new_coordinates: List[int],
         enable_debug: bool = False
@@ -450,13 +463,13 @@ class DNDService:
             debug_folder = DNDService.create_debug_folder()
             print(f"[DEBUG] Debug folder created: {debug_folder}")
         
-        # Decode original image ONCE at the start
-        original_image = DNDService.decode_base64_image(image_base64).convert('RGB')
+        # Decode original image ONCE at the start (directly from bytes, no base64 conversion needed)
+        original_image = DNDService.decode_image_bytes(image_bytes).convert('RGB')
         original_array = np.array(original_image)
         
         # Step 1: SAM3 Segmentation
         print("Step 1: Calling SAM3 API for segmentation...")
-        sam3_result = DNDService.call_sam3_api(image_base64, [old_coordinates])
+        sam3_result = DNDService.call_sam3_api(image_bytes, [old_coordinates])
         
         # Debug: Save Original
         # DNDService.save_debug_image(debug_folder, "01_original_input", image_base64, is_base64=True)
@@ -501,14 +514,7 @@ class DNDService:
         
         # Crop the image with hole to the bounding box
         image_with_hole_cropped = image_with_hole[rmin_hole:rmax_hole+1, cmin_hole:cmax_hole+1]
-                
-                # Convert cropped image to base64
-        image_with_hole_cropped_pil = Image.fromarray(image_with_hole_cropped.astype(np.uint8))
-        cropped_buffer = BytesIO()
-        image_with_hole_cropped_pil.save(cropped_buffer, format='PNG')
-        image_with_hole_cropped_base64 = base64.b64encode(cropped_buffer.getvalue()).decode('utf-8')
-
-        inpainted_base64 = image_with_hole_cropped_base64
+        
         # Also crop the mask for this region
         mask_expanded_cropped = mask_expanded[rmin_hole:rmax_hole+1, cmin_hole:cmax_hole+1]
         
@@ -572,40 +578,45 @@ class DNDService:
         # Debug: Save Hole at New Pos
         DNDService.save_debug_image(debug_folder, "06b_image_with_hole_at_new_position", image_with_hole_at_new_position)
         
-        # Encode shifted object ONCE for later use
-        result_image = Image.fromarray(new_image.astype(np.uint8))
-        shifted_img_buffer = BytesIO()
-        result_image.save(shifted_img_buffer, format='PNG')
-        shifted_img_base64 = base64.b64encode(shifted_img_buffer.getvalue()).decode('utf-8')
+        # Store shifted object image for later use (keep as PIL Image, convert to base64 only when needed for Flux API)
+        shifted_img_pil = Image.fromarray(new_image.astype(np.uint8))
         
         # Debug: Save Shifted Object
-        DNDService.save_debug_image(debug_folder, "06c_shifted_object", shifted_img_base64, is_base64=True)
+        DNDService.save_debug_image(debug_folder, "06c_shifted_object", shifted_img_pil)
         
         # Step 5: LaMa Inpainting (Fill the old hole)
         print("Step 5: Performing LaMa inpainting...")
-        # mask_for_lama = (mask_expanded * 255).astype(np.uint8)
+        mask_for_lama = (mask_expanded * 255).astype(np.uint8)
 
-        # # Encode for API
-        # image_pil = Image.fromarray(image_with_hole.astype(np.uint8))
-        # image_buffer = BytesIO()
-        # image_pil.save(image_buffer, format='JPEG')
-        # image_base64_for_lama = base64.b64encode(image_buffer.getvalue()).decode('utf-8')
+        # Prepare image and mask bytes for API
+        image_pil = Image.fromarray(image_with_hole.astype(np.uint8))
+        image_buffer = BytesIO()
+        image_pil.save(image_buffer, format='JPEG')
+        image_bytes_for_lama = image_buffer.getvalue()
 
-        # mask_pil = Image.fromarray(mask_for_lama)
-        # mask_buffer = BytesIO()
-        # mask_pil.save(mask_buffer, format='PNG')
-        # mask_base64_for_lama = base64.b64encode(mask_buffer.getvalue()).decode('utf-8')
+        mask_pil = Image.fromarray(mask_for_lama)
+        mask_buffer = BytesIO()
+        mask_pil.save(mask_buffer, format='PNG')
+        mask_bytes_for_lama = mask_buffer.getvalue()
 
-        # # Call LaMa
-        # inpainted_base64 = DNDService.call_lama_api(image_base64_for_lama, mask_base64_for_lama)
+        # Call LaMa
+        inpainted_bytes = DNDService.call_lama_api(image_bytes_for_lama, mask_bytes_for_lama)
+        
+        # Decode inpainted result to PIL Image for processing
+        inpainted_image = Image.open(BytesIO(inpainted_bytes)).convert('RGB')
         
         # Debug: Save LaMa Result
-        DNDService.save_debug_image(debug_folder, "07_lama_inpainted", inpainted_base64, is_base64=True)
+        DNDService.save_debug_image(debug_folder, "07_lama_inpainted", inpainted_image)
         
         # Step 6: Flux Shadow Removal
         print("Step 6: Calling Flux API for shadow removal...")
         # remove_shadow_prompt = "no translucent objects or smudges in the image"
         remove_shadow_prompt = "Clean background. Remove the object completely. Fill the masked area with natural background details. Match lighting, texture, shadows and color. Make it seamless and realistic. Nothing should be placed in the masked area."
+        
+        # Convert to base64 only for Flux API call
+        inpainted_buffer = BytesIO()
+        inpainted_image.save(inpainted_buffer, format='JPEG')
+        inpainted_base64 = base64.b64encode(inpainted_buffer.getvalue()).decode('utf-8')
         
         flux_result_base64 = DNDService.call_flux_api(
             prompt=remove_shadow_prompt,
@@ -613,16 +624,16 @@ class DNDService:
             num_inference_steps=10
         )
         
-        # Debug: Save Flux Shadow Result
-        DNDService.save_debug_image(debug_folder, "08_flux_shadow_removed", flux_result_base64, is_base64=True)
-        
         # Step 6b: Create Hole in Flux Result (at NEW position)
         print("Step 6b: Creating hole in flux result at new position...")
         
-        # Decode flux result ONCE
+        # Decode flux result ONCE (from base64 returned by API)
         flux_result_bytes = base64.b64decode(flux_result_base64)
         flux_result_image = Image.open(BytesIO(flux_result_bytes)).convert('RGB')
         flux_result_array = np.array(flux_result_image)
+        
+        # Debug: Save Flux Shadow Result
+        DNDService.save_debug_image(debug_folder, "08_flux_shadow_removed", flux_result_image)
         
         # Resize shifted mask if needed
         if flux_result_array.shape[:2] != shifted_mask.shape:
@@ -640,8 +651,16 @@ class DNDService:
         # Debug: Save Flux Result with Hole
         DNDService.save_debug_image(debug_folder, "08b_flux_result_with_hole", flux_result_with_hole)
         
-        # Encode for final Flux step
-        flux_result_with_hole_base64 = encode_for_api(flux_result_with_hole, 'JPEG')
+        # Convert to base64 for Flux API calls (only when needed)
+        flux_result_with_hole_pil = Image.fromarray(flux_result_with_hole.astype(np.uint8))
+        flux_result_with_hole_buffer = BytesIO()
+        flux_result_with_hole_pil.save(flux_result_with_hole_buffer, format='JPEG')
+        flux_result_with_hole_base64 = base64.b64encode(flux_result_with_hole_buffer.getvalue()).decode('utf-8')
+        
+        # Convert shifted image to base64 for Flux API
+        shifted_img_buffer = BytesIO()
+        shifted_img_pil.save(shifted_img_buffer, format='PNG')
+        shifted_img_base64 = base64.b64encode(shifted_img_buffer.getvalue()).decode('utf-8')
         
         # Step 7: Flux Fusion/Blending
         print("Step 7: Calling Flux API for fusion/blending...")
