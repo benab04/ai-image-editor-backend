@@ -2,10 +2,11 @@
 API Router for Drag and Drop (DND) / Object Relocation endpoints
 """
 import traceback
+import json
 from typing import Optional, List
 
 
-from fastapi import APIRouter, HTTPException, Header
+from fastapi import APIRouter, HTTPException, Header, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
 
@@ -35,7 +36,10 @@ class DNDResponse(BaseModel):
 
 @router.post("/relocate")
 async def relocate_object(
-    request_body: DNDRequest,
+    file: UploadFile = File(..., description="Image file to process"),
+    old_coordinates: str = Form(..., description="JSON string of [x, y] coordinates of object to move"),
+    new_coordinates: str = Form(..., description="JSON string of [x, y] coordinates where to move object"),
+    debug: bool = Form(False, description="Enable debug output"),
     x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
 ):
     """
@@ -44,25 +48,35 @@ async def relocate_object(
     POST /api/v1/dnd/relocate
     
     Args:
-        request_body: Contains image_base64, old_coordinates, new_coordinates, and optional debug flag
+        file: Image file to process
+        old_coordinates: JSON string of [x, y] coordinates of object to move
+        new_coordinates: JSON string of [x, y] coordinates where to move object
+        debug: Optional debug flag
         x_session_id: Optional session ID (reserved for future use)
     
     Returns:
         JSON with base64 encoded result image
     """
     try:
+        # Read uploaded file contents
+        file_contents = await file.read()
+        
+        # Parse JSON coordinates
+        old_coords = json.loads(old_coordinates)
+        new_coords = json.loads(new_coordinates)
+        
         print("\n" + "="*50)
         print("🔄 DND Relocation Request Received")
         print("="*50)
-        print(f"📍 Old coordinates: {request_body.old_coordinates}")
-        print(f"📍 New coordinates: {request_body.new_coordinates}")
+        print(f"📍 Old coordinates: {old_coords}")
+        print(f"📍 New coordinates: {new_coords}")
         
-        # Process relocation using the Service
+        # Process relocation using the Service (pass file bytes directly)
         result = DNDService.relocate_object(
-            image_base64=request_body.image_base64,
-            old_coordinates=request_body.old_coordinates,
-            new_coordinates=request_body.new_coordinates,
-            enable_debug=request_body.debug
+            image_bytes=file_contents,
+            old_coordinates=old_coords,
+            new_coordinates=new_coords,
+            enable_debug=debug
         )
         
         processing_info = result.get('metadata', {}).get('processing_time', 'N/A')
@@ -70,6 +84,9 @@ async def relocate_object(
         
         return result
         
+    except json.JSONDecodeError as e:
+        print(f"❌ JSON Parse Error: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Invalid JSON in coordinates: {str(e)}")
     except ValueError as e:
         print(f"❌ Validation Error: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
