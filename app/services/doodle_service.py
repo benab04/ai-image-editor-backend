@@ -91,7 +91,7 @@ async def call_qwen3vl_generate_upload(
     Make API call to Qwen3VL /generate-upload endpoint (ASYNC).
     """
     # Use settings if not provided
-    api_url = settings.QWEN3VL_API_URL
+    api_url = os.getenv("QWEN_VL_API_URL")
     timeout = settings.QWEN3VL_TIMEOUT
     
     # Construct full endpoint URL
