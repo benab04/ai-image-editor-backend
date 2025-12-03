@@ -2,7 +2,7 @@
 Service for Edit functionality
 """
 import os
-import requests
+import httpx  # CHANGED: Replaced requests with httpx
 from typing import Dict, Any, List
 from dotenv import load_dotenv
 
@@ -21,7 +21,8 @@ class EditService:
     """
     
     @staticmethod
-    def call_flux_api(
+    # CHANGED: Added 'async'
+    async def call_flux_api(
         prompt: str,
         original_image: str,
         mask_image: str,
@@ -30,7 +31,7 @@ class EditService:
         seed: int = 42
     ) -> str:
         """
-        Call Flux API for image editing.
+        Call Flux API for image editing (ASYNC).
         
         Args:
             prompt: Edit instruction
@@ -51,20 +52,22 @@ class EditService:
             "images_base64": [original_image, mask_image]
         }
         
-        response = requests.post(
-            FLUX_URL,
-            json=payload,
-            headers={'Content-Type': 'application/json'},
-            timeout=120
-        )
+        # CHANGED: async with httpx
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                FLUX_URL,
+                json=payload,
+                headers={'Content-Type': 'application/json'}
+            )
         
-        if response.status_code != 200:
-            raise Exception(f"Flux API error: {response.text}")
-        
-        return response.json()["image"]
+            if response.status_code != 200:
+                raise Exception(f"Flux API error: {response.text}")
+            
+            return response.json()["image"]
     
     @staticmethod
-    def edit_and_segment(
+    # CHANGED: Added 'async'
+    async def edit_and_segment(
         original_image: str,
         mask_image: str,
         prompt: str
@@ -89,7 +92,8 @@ class EditService:
         print(f"  Prompt: {prompt}")
         
         # Call Flux to edit the image
-        edited_image = EditService.call_flux_api(
+        # CHANGED: Added 'await'
+        edited_image = await EditService.call_flux_api(
             prompt=prompt,
             original_image=original_image,
             mask_image=mask_image
@@ -100,7 +104,8 @@ class EditService:
         # Step 2: Segment the edited image
         print("Step 2: Segmenting edited image...")
         
-        segmentation_result = SegmentEverythingService.segment_everything(edited_image)
+        # CHANGED: Added 'await' (Since we updated SegmentEverythingService to be async)
+        segmentation_result = await SegmentEverythingService.segment_everything(edited_image)
         
         print(f"✅ Segmentation complete! {segmentation_result['total_layers']} layers extracted.")
         

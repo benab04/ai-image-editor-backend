@@ -43,7 +43,8 @@ async def segment_everything(
         print("="*50)
         
         # Process using the Service
-        result = SegmentEverythingService.segment_everything(
+        # CHANGED: Added 'await'
+        result = await SegmentEverythingService.segment_everything(
             image_base64=request_body.image_base64
         )
         

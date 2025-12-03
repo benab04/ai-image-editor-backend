@@ -4,7 +4,7 @@ Service for Segment Everything functionality
 import os
 import io
 import base64
-import requests
+import httpx  # CHANGED: Replaced requests with httpx
 import numpy as np
 import cv2
 from PIL import Image
@@ -60,9 +60,10 @@ class SegmentEverythingService:
         return base64.b64encode(buffer).decode('utf-8')
     
     @staticmethod
-    def call_sam3_create_masks(image_base64: str) -> List[str]:
+    # CHANGED: Added 'async'
+    async def call_sam3_create_masks(image_base64: str) -> List[str]:
         """
-        Call SAM3 API to create masks for all objects.
+        Call SAM3 API to create masks for all objects (ASYNC).
         
         Args:
             image_base64: Base64 encoded image
@@ -74,18 +75,19 @@ class SegmentEverythingService:
             "image_base64": image_base64
         }
         
-        response = requests.post(
-            SAM3_CREATE_MASKS_URL,
-            json=payload,
-            headers={'Content-Type': 'application/json'},
-            timeout=120
-        )
+        # CHANGED: async with httpx
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                SAM3_CREATE_MASKS_URL,
+                json=payload,
+                headers={'Content-Type': 'application/json'}
+            )
         
-        if response.status_code != 200:
-            raise Exception(f"SAM3 create-masks API error: {response.text}")
-        
-        result = response.json()
-        return result["masks"]
+            if response.status_code != 200:
+                raise Exception(f"SAM3 create-masks API error: {response.text}")
+            
+            result = response.json()
+            return result["masks"]
     
     @staticmethod
     def extract_layer_from_mask(
@@ -167,7 +169,8 @@ class SegmentEverythingService:
         }
     
     @staticmethod
-    def segment_everything(image_base64: str) -> Dict[str, Any]:
+    # CHANGED: Added 'async'
+    async def segment_everything(image_base64: str) -> Dict[str, Any]:
         """
         Main pipeline: Segment all objects in an image.
         
@@ -186,7 +189,8 @@ class SegmentEverythingService:
             Dictionary with layers list and metadata
         """
         print("Step 1: Calling SAM3 API to create masks...")
-        masks = SegmentEverythingService.call_sam3_create_masks(image_base64)
+        # CHANGED: Added 'await'
+        masks = await SegmentEverythingService.call_sam3_create_masks(image_base64)
         
         print(f"Step 2: Processing {len(masks)} masks...")
         layers = []

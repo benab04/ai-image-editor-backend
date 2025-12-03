@@ -49,7 +49,8 @@ async def edit_image(
         print(f"📝 Prompt: {request_body.prompt}")
         
         # Process using the Service
-        result = EditService.edit_and_segment(
+        # CHANGED: Added 'await'
+        result = await EditService.edit_and_segment(
             original_image=request_body.original_image,
             mask_image=request_body.mask_image,
             prompt=request_body.prompt
