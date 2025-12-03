@@ -4,21 +4,21 @@ import json
 import logging
 from typing import Dict, Any, List, Optional
 
-from app.poster.modules.gemini_utils import generate_with_gemini
-from app.poster.prompts.tier_system import MCQ_GENERATION_PROMPT, EVALUATE_ANSWERS_PROMPT
+from modules.gemini_utils import generate_with_gemini
+from prompts.tier_system import MCQ_GENERATION_PROMPT, EVALUATE_ANSWERS_PROMPT
 
 logger = logging.getLogger(__name__)
 
 MAX_QUESTION_ROUNDS = 2
 
 
-def generate_initial_mcqs(
+async def generate_initial_mcqs(
     user_prompt: str,
     extracted_params: Dict[str, Any],
     image_base64: Optional[str] = None
 ) -> List[Dict]:
     """
-    Generate MCQ questions using LLM based on user query.
+    Generate MCQ questions using LLM based on user query (ASYNC).
     LLM chooses which categories to ask about AND generates relevant options.
     """
     try:
@@ -33,7 +33,8 @@ def generate_initial_mcqs(
             already_specified=json.dumps(specified, indent=2) if specified else "{}"
         )
         
-        response = generate_with_gemini(prompt, image_base64)
+        # CHANGED: Added await (Assumes gemini_utils is updated to async)
+        response = await generate_with_gemini(prompt, image_base64)
         result = _parse_json(response)
         
         questions = result.get("questions", []) if isinstance(result, dict) else result if isinstance(result, list) else []
@@ -72,7 +73,8 @@ Example format:
 Generate questions with 4-5 options RELEVANT to "{user_prompt}".
 Return ONLY valid JSON."""
 
-        retry_response = generate_with_gemini(retry_prompt, image_base64)
+        # CHANGED: Added await
+        retry_response = await generate_with_gemini(retry_prompt, image_base64)
         retry_result = _parse_json(retry_response)
         retry_questions = retry_result.get("questions", [])
         
@@ -92,9 +94,7 @@ Return ONLY valid JSON."""
         return _get_default_mcqs(extracted_params)
 
 
-
-
-def evaluate_user_answer(
+async def evaluate_user_answer(
     user_prompt: str,
     user_answer: str,
     extracted_params: Dict[str, Any],
@@ -103,7 +103,7 @@ def evaluate_user_answer(
     image_base64: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Evaluate user's answer - supports MCQ selections AND custom text answers.
+    Evaluate user's answer - supports MCQ selections AND custom text answers (ASYNC).
     Uses LLM to parse both structured and free-form responses.
     """
     logger.info(f"Evaluating answer (round {current_round}/{MAX_QUESTION_ROUNDS})...")
@@ -119,7 +119,8 @@ def evaluate_user_answer(
             max_rounds=MAX_QUESTION_ROUNDS
         )
         
-        response = generate_with_gemini(prompt, image_base64)
+        # CHANGED: Added await
+        response = await generate_with_gemini(prompt, image_base64)
         result = _parse_json(response)
         
         # Extract preferences
@@ -156,19 +157,19 @@ def evaluate_user_answer(
         return {"parsed_preferences": {}, "has_enough_info": True, "need_follow_up": False}
 
 
-def generate_follow_up_mcqs(
+async def generate_follow_up_mcqs(
     user_prompt: str,
     current_preferences: Dict[str, Any],
     missing_params: List[str],
     focus_area: str,
     image_base64: Optional[str] = None
 ) -> List[Dict]:
-    """Generate follow-up questions for missing parameters."""
+    """Generate follow-up questions for missing parameters (ASYNC)."""
     try:
         logger.info(f"Generating follow-up MCQs for: {missing_params}")
         
         # Use LLM to generate targeted follow-up questions
-        from app.poster.prompts.tier_system import FOLLOW_UP_MCQ_PROMPT
+        from prompts.tier_system import FOLLOW_UP_MCQ_PROMPT
         
         prompt = FOLLOW_UP_MCQ_PROMPT.format(
             user_prompt=user_prompt,
@@ -177,7 +178,8 @@ def generate_follow_up_mcqs(
             focus_area=focus_area
         )
         
-        response = generate_with_gemini(prompt, image_base64)
+        # CHANGED: Added await
+        response = await generate_with_gemini(prompt, image_base64)
         result = _parse_json(response)
         
         questions = result.get("questions", [])

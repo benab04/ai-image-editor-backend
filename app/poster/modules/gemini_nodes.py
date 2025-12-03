@@ -63,7 +63,9 @@ def _get_fallback_json() -> Dict[str, Any]:
 
 def gemini_node(step_name: str):
     """Create Gemini node for JSON generation."""
-    def _node(state: PipelineState) -> Dict[str, Any]:
+    
+    # CHANGED: Added 'async'
+    async def _node(state: PipelineState) -> Dict[str, Any]:
         logger.info("Generating Flux JSON...")
         
         # Get creative prompt
@@ -91,7 +93,8 @@ def gemini_node(step_name: str):
         
         logger.info(f"Prompt length: {len(prompt)} chars")
         
-        response = generate_with_gemini(prompt)
+        # CHANGED: Added 'await'
+        response = await generate_with_gemini(prompt)
         result = parse_json_from_response(response)
         
         # Ensure required fields and apply user choices

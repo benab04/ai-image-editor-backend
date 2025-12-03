@@ -12,8 +12,9 @@ from app.poster.prompts.tier_system import CREATIVE_PROMPT_TEMPLATE, PRODUCT_PRE
 logger = logging.getLogger(__name__)
 
 
-def generate_step1_prompt_node(state: PipelineState) -> Dict[str, Any]:
-    """Generate creative prompt for Flux."""
+# CHANGED: Added 'async'
+async def generate_step1_prompt_node(state: PipelineState) -> Dict[str, Any]:
+    """Generate creative prompt for Flux (ASYNC)."""
     logger.info("Generating creative prompt...")
     
     user_prompt = state.get("user_prompt", "")
@@ -47,7 +48,8 @@ def generate_step1_prompt_node(state: PipelineState) -> Dict[str, Any]:
         preservation_rules=PRODUCT_PRESERVATION_RULES
     )
     
-    response = generate_with_gemini(prompt, image_base64)
+    # CHANGED: Added 'await'
+    response = await generate_with_gemini(prompt, image_base64)
     creative_prompt = response.strip() if response else _fallback_prompt(user_prompt, extracted, preferences)
     
     # Ensure background text is in the creative prompt

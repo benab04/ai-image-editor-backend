@@ -1,9 +1,11 @@
 import logging
-import time
+import asyncio
+import httpx  # CHANGED: Replaced requests with httpx
 import json
-import requests
+import time
 import urllib3
 
+# Disable SSL warnings if we need to disable verification
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
@@ -25,14 +27,10 @@ def estimate_token_count(text: str) -> int:
     return len(text) // 4
 
 
-def generate_with_qwen_vl(prompt: str, image_base64: str, max_tokens: int = 2048, timeout: int = 180) -> str:
+# CHANGED: Added 'async'
+async def generate_with_qwen_vl(prompt: str, image_base64: str, max_tokens: int = 2048, timeout: int = 180) -> str:
     """
-    Generate content with Qwen VL API (vision-language model).
-    
-    The API now returns:
-    - content: Cleaned text/JSON (markdown stripped)
-    - parsed: Pre-parsed JSON object (if valid JSON)
-    - raw: Original model output
+    Generate content with Qwen VL API (vision-language model) - ASYNC.
     """
     if not image_base64:
         raise ValueError("image_base64 is required for Qwen VL API calls")
@@ -75,25 +73,29 @@ def generate_with_qwen_vl(prompt: str, image_base64: str, max_tokens: int = 2048
                 "parse_json": True  # Let server handle JSON parsing
             }
             
-            try:
-                response = requests.post(f'{QWEN_VL_URL}/generate', json=payload, timeout=timeout, verify=False)
-            except requests.exceptions.SSLError as e:
-                logger.error(f"SSL error: {e}")
-                raise RuntimeError(f"SSL connection error: {e}") from e
+            # CHANGED: Use httpx.AsyncClient with await
+            # verify=False disables SSL verification
+            async with httpx.AsyncClient(verify=False, timeout=float(timeout)) as client:
+                try:
+                    response = await client.post(QWEN_VL_URL, json=payload)
+                except httpx.ConnectError as e:
+                    logger.error(f"SSL/Connection error: {e}")
+                    raise RuntimeError(f"SSL connection error: {e}") from e
             
             try:
                 response.raise_for_status()
-            except requests.exceptions.HTTPError as e:
+            except httpx.HTTPStatusError as e:
                 last_error = e
-                status_code = e.response.status_code if e.response else None
+                status_code = e.response.status_code
                 try:
-                    error_detail = e.response.json() if e.response else None
+                    error_detail = e.response.json()
                     logger.error(f"HTTP {status_code} error detail: {error_detail}")
                 except:
                     pass
                 if status_code == 429 and attempt < MAX_RETRIES:
                     logger.warning(f"Rate limited. Waiting {INITIAL_BACKOFF}s...")
-                    time.sleep(INITIAL_BACKOFF)
+                    # CHANGED: asyncio.sleep
+                    await asyncio.sleep(INITIAL_BACKOFF)
                     continue
                 logger.error(f"Qwen VL API call failed: {e}")
                 raise RuntimeError(f"Qwen VL API call failed: {e}") from e
@@ -136,17 +138,14 @@ def generate_with_qwen_vl(prompt: str, image_base64: str, max_tokens: int = 2048
             logger.error(f"DEBUG: Full response data: {response_data}")
             raise ValueError("Qwen VL API returned empty response")
                 
-        except requests.exceptions.SSLError as e:
-            logger.error(f"SSL error: {e}")
-            raise RuntimeError(f"SSL connection error: {e}") from e
-            
         except Exception as e:
             last_error = e
             error_str = str(e)
             
             if ("429" in error_str or "rate" in error_str.lower()) and attempt < MAX_RETRIES:
                 logger.warning(f"Rate limited. Waiting {INITIAL_BACKOFF}s...")
-                time.sleep(INITIAL_BACKOFF)
+                # CHANGED: asyncio.sleep
+                await asyncio.sleep(INITIAL_BACKOFF)
                 continue
             
             logger.error(f"Qwen VL API call failed: {e}")
@@ -156,13 +155,15 @@ def generate_with_qwen_vl(prompt: str, image_base64: str, max_tokens: int = 2048
     raise RuntimeError(f"Qwen VL API failed after {MAX_RETRIES + 1} attempts: {last_error}") from last_error
 
 
-def generate_with_qwen_vl_json(prompt: str, image_base64: str, max_tokens: int = 2048, timeout: int = 180) -> dict:
+# CHANGED: Added 'async'
+async def generate_with_qwen_vl_json(prompt: str, image_base64: str, max_tokens: int = 2048, timeout: int = 180) -> dict:
     """
-    Generate content with Qwen VL API and return parsed JSON directly.
+    Generate content with Qwen VL API and return parsed JSON directly (ASYNC).
     Falls back to empty dict if parsing fails.
     """
     try:
-        response = generate_with_qwen_vl(prompt, image_base64, max_tokens, timeout)
+        # CHANGED: Added 'await'
+        response = await generate_with_qwen_vl(prompt, image_base64, max_tokens, timeout)
         
         # Try to parse as JSON
         try:
