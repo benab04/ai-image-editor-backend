@@ -82,7 +82,8 @@ async def style_transfer_by_text(
         print(f"📝 Style prompt: {request_body.prompt}")
         
         # Process style transfer directly
-        result = StyleTransferService.transfer_by_text(
+        # CHANGED: Added 'await' because the service method is now async
+        result = await StyleTransferService.transfer_by_text(
             request_body.source_image,
             request_body.prompt
         )
