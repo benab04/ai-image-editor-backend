@@ -1,0 +1,41 @@
+{
+    "hair_color": null,
+    "hair_highlights": null,
+    "hair_texture": null,
+    "hair_length": null,
+    "hair_style": null,
+    "hair_volume": null,
+    "parting": null,
+  
+    "skin_tone": null,
+    "skin_finish": null,
+    "makeup_style": null,
+    "lip_color": null,
+    "eye_makeup": null,
+  
+    "clothing_type": null,
+    "clothing_color": null,
+    "clothing_texture": null,
+    "clothing_pattern": null,
+    "accessories": null,
+  
+    "background_type": null,
+    "background_elements": null,
+    "background_texture": null,
+    "background_color_palette": null,
+  
+    "lighting_type": null,
+    "lighting_color": null,
+    "lighting_direction": null,
+    "contrast_level": null,
+    "time_of_day": null,
+  
+    "color_grading": null,
+    "aesthetic_style": null,
+    "theme": null,
+    "mood": null,
+  
+    "pose_description": null,
+    "framing": null
+  }
+  

@@ -1,23 +1,20 @@
-"""
-API Router for Replicate endpoint
-Forwards requests to QWEN_VL_API_URL/replicate
-"""
+import time
+import base64
+import json
+import re
+from pathlib import Path
+from typing import Optional, Dict
+import requests
 import os
-import traceback
-import httpx  # CHANGED: Replaced requests with httpx
-from typing import Optional
-from fastapi import APIRouter, HTTPException, File, UploadFile, Form
-
 from dotenv import load_dotenv
+from fastapi import APIRouter, UploadFile, File, Form # Added File, Form, UploadFile
 
-load_dotenv()
+# ============================================================
+# CONSTANT API URLs
+# ============================================================
 
-# Load QWEN_VL_API_URL from .env
-QWEN_VL_API_URL = os.getenv("QWEN_VL_API_URL")
-if not QWEN_VL_API_URL:
-    print("⚠️  WARNING: QWEN_VL_API_URL environment variable is not set.")
-    print("   Please ensure QWEN_VL_API_URL is set in your .env file.")
-    QWEN_VL_API_URL = None
+QWEN3VL_API_URL = f'{os.getenv("QWEN_VL_4B_URL")}/generate'
+FLUX_API_URL    = f'{os.getenv("FLUX_URL")}/generate'
 
 router = APIRouter(
     prefix="/api/v1/replicate",
@@ -26,89 +23,245 @@ router = APIRouter(
 )
 
 
-@router.post("")
-async def replicate(
-    user_prompt: str = Form(..., description="User prompt text"),
-    reference_image: UploadFile = File(..., description="Reference image file"),
-    original_image: UploadFile = File(..., description="Original image file")
-):
-    """
-    Forward request to QWEN_VL_API_URL/replicate and return the response.
-    
-    POST /api/v1/replicate
-    
-    This endpoint accepts multipart/form-data and forwards it to QWEN_VL_API_URL/replicate.
-    """
-    # Construct the full URL early for error messages
-    if QWEN_VL_API_URL is None:
-        raise HTTPException(
-            status_code=500,
-            detail="QWEN_VL_API_URL is not configured. Please set QWEN_VL_API_URL in your .env file."
-        )
-    
-    api_url = f"{QWEN_VL_API_URL.rstrip('/')}/replicate"
-    
-    try:
-        # Validate file types
-        if not reference_image.content_type or not reference_image.content_type.startswith("image/"):
-            raise HTTPException(status_code=400, detail="reference_image must be an image file")
-        
-        if not original_image.content_type or not original_image.content_type.startswith("image/"):
-            raise HTTPException(status_code=400, detail="original_image must be an image file")
-        
-        # Read file contents
-        reference_image_bytes = await reference_image.read()
-        original_image_bytes = await original_image.read()
-        
-        if not reference_image_bytes or len(reference_image_bytes) == 0:
-            raise HTTPException(status_code=400, detail="reference_image file is empty")
-        
-        if not original_image_bytes or len(original_image_bytes) == 0:
-            raise HTTPException(status_code=400, detail="original_image file is empty")
-        
-        print(f"\n📡 Forwarding request to: {api_url}")
-        print(f"   user_prompt: {user_prompt[:100] if len(user_prompt) > 100 else user_prompt}...")
-        print(f"   reference_image: {reference_image.filename} ({len(reference_image_bytes)} bytes)")
-        print(f"   original_image: {original_image.filename} ({len(original_image_bytes)} bytes)")
-        
-        # Prepare multipart/form-data for forwarding
-        files = [
-            ('reference_image', (reference_image.filename or 'reference_image', reference_image_bytes, reference_image.content_type)),
-            ('original_image', (original_image.filename or 'original_image', original_image_bytes, original_image.content_type))
-        ]
-        
+# ============================================================
+# PIPELINE CLASS
+# ============================================================
+
+class ImageEditingPipeline:
+    """Main orchestrator: accepts image bytes, calls Qwen single-call, then Flux."""
+
+    def __init__(self):
+        self.qwen_api_endpoint = QWEN3VL_API_URL
+        self.flux_api_endpoint = FLUX_API_URL
+        self.session = requests.Session()
+
+        # Load system prompts + attribute schema
+        self.vlm_system_prompt = self._load_txt("app/prompts-replicate/vlm_prompt.txt")
+        self.llm_system_prompt = self._load_txt("app/prompts-replicate/llm_prompt.txt")
+        self.attribute_schema = self._load_json("app/prompts-replicate/attribute_schema.json")
+
+    # ============================================================
+    # File Loaders (For text/json config only)
+    # ============================================================
+
+    def _load_txt(self, path: str) -> str:
+        return Path(path).read_text().strip()
+
+    def _load_json(self, path: str) -> dict:
+        return json.loads(Path(path).read_text())
+
+    # ============================================================
+    # Helpers
+    # ============================================================
+
+    def _extract_clean_content(self, raw_response: str) -> str:
+        if not raw_response:
+            return ""
+        return raw_response.strip().replace("```json", "").replace("```", "")
+
+    def _try_parse_json(self, text: str) -> Optional[Dict]:
+        try:
+            return json.loads(text)
+        except:
+            match = re.search(r"\{.*\}", text, re.DOTALL)
+            if match:
+                try:
+                    return json.loads(match.group(0))
+                except:
+                    return None
+            return None
+
+    def save_image(self, img_b64: str, prefix: str = "output") -> str:
+        """Save base64 image locally into output folder with timestamped name."""
+        output_dir = Path("output")
+        output_dir.mkdir(exist_ok=True)
+
+        ts = int(time.time())
+        filename = f"{prefix}_{ts}.jpg"
+        filepath = output_dir / filename
+
+        filepath.write_bytes(base64.b64decode(img_b64))
+        print(f"[✓] Image saved at: {filepath}")
+
+        return str(filepath)
+
+    # ============================================================
+    # 1. QWEN SINGLE CALL  (Accepts BYTES now)
+    # ============================================================
+
+    def _qwen_single_call(self, reference_image_bytes: bytes, user_prompt: str) -> Dict:
+
+        t0 = time.time()
+
+        combined_system_prompt = f"""
+{self.vlm_system_prompt}
+
+{self.llm_system_prompt}
+
+ATTRIBUTE SCHEMA:
+{json.dumps(self.attribute_schema, indent=2)}
+
+FINAL OUTPUT FORMAT (STRICT JSON):
+{{
+  "full_attributes": {{}},
+  "selected_attributes": {{}},
+  "flux_prompt": ""
+}}
+"""
+
+        final_prompt = f"""
+{combined_system_prompt}
+
+USER REQUEST:
+{user_prompt}
+
+Return ONLY VALID JSON. No Markdown. No text outside JSON.
+"""
+
+        # Multipart form-data: data + file
         data = {
-            'user_prompt': user_prompt
+            "prompt": final_prompt,
+            "max_tokens": "2048",
+            "parse_json": "false"
         }
-        
-        # Forward the request to QWEN_VL_API_URL/replicate
-        # CHANGED: Use httpx.AsyncClient with await
-        async with httpx.AsyncClient(timeout=300.0) as client:
-            response = await client.post(
-                api_url,
-                files=files,
-                data=data
-            )
-        
-        # Return the response as-is
-        if response.headers.get("content-type", "").startswith("application/json"):
-            return response.json()
-        else:
-            # If not JSON, return as text
-            return {"response": response.text, "status_code": response.status_code}
-        
-    except HTTPException:
-        raise
-    except httpx.TimeoutException: # CHANGED: Handle httpx timeout
-        print(f"❌ Request to {api_url} timed out")
-        raise HTTPException(status_code=504, detail="Request to QWEN API timed out")
-    except httpx.RequestError as e: # CHANGED: Handle httpx request error
-        print(f"❌ Request to {api_url} failed: {e}")
-        raise HTTPException(
-            status_code=502,
-            detail=f"Failed to connect to QWEN API: {str(e)}"
+
+        # Send the bytes directly
+        files = {
+            "images": ("reference.jpg", reference_image_bytes, "image/jpeg")
+        }
+
+        resp = self.session.post(
+            self.qwen_api_endpoint,
+            data=data,
+            files=files,
+            timeout=180
         )
-    except Exception as e:
-        print(f"❌ Error: {str(e)}")
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+        if resp.status_code != 200:
+            raise RuntimeError(f"Qwen error {resp.status_code}: {resp.text}")
+
+        # Qwen returns JSON STRING inside "content"
+        json_resp = resp.json()
+        raw_text = (
+            json_resp.get("answer")      # correct field
+            or json_resp.get("response")  # fallback
+            or ""
+        )
+
+        print("RAW_TEXT_EXTRACTED:", raw_text[:150])
+
+        cleaned = self._extract_clean_content(raw_text)
+        parsed = self._try_parse_json(cleaned)
+
+        if not parsed:
+            raise RuntimeError(f"Failed to parse Qwen JSON: {cleaned[:200]}")
+
+        return {
+            "full_attributes": parsed.get("full_attributes", {}),
+            "selected_attributes": parsed.get("selected_attributes", {}),
+            "flux_prompt": parsed.get("flux_prompt", ""),
+            "timing": round(time.time() - t0, 3)
+        }
+
+    # ============================================================
+    # 2. FLUX IMAGE GENERATION (Accepts BYTES now)
+    # ============================================================
+
+    def _flux_generate(self, flux_prompt: str, original_image_bytes: bytes) -> Dict:
+        
+        # Encode the bytes passed in memory
+        orig_b64 = base64.b64encode(original_image_bytes).decode("utf-8")
+
+        payload = {
+            "prompt": flux_prompt,
+            "num_inference_steps": 10,
+            "guidance_scale": 4.0,
+            "seed": 42,
+            "images_base64": [orig_b64]
+        }
+
+        resp = self.session.post(
+            self.flux_api_endpoint,
+            json=payload,
+            timeout=300
+        )
+
+        if resp.status_code != 200:
+            raise RuntimeError(f"Flux error {resp.status_code}: {resp.text}")
+
+        img = resp.json().get("image") or resp.json().get("output")
+        if not img:
+            raise RuntimeError("Flux returned no image.")
+
+        return {"image_b64": img}
+
+    # ============================================================
+    # 3. ORCHESTRATOR
+    # ============================================================
+
+    def process(self, reference_image_bytes: bytes, original_image_bytes: bytes, user_prompt: str) -> Dict:
+
+        print("[1] Calling Qwen-VL-4B...")
+        qwen = self._qwen_single_call(reference_image_bytes, user_prompt)
+        print("  ✓ Qwen OK")
+
+        print("[2] Calling Flux2...")
+        flux = self._flux_generate(qwen["flux_prompt"], original_image_bytes)
+        print("  ✓ Flux OK")
+
+        saved_path = self.save_image(flux["image_b64"], prefix="edited")
+
+        return {
+            "full_attributes": qwen["full_attributes"],
+            "selected_attributes": qwen["selected_attributes"],
+            "flux_prompt": qwen["flux_prompt"],
+            "edited_image_base64": flux["image_b64"],
+            "timing": qwen["timing"],
+            "edited_image_path": saved_path
+        }
+
+
+# ============================================================
+# RUNNER (Updated for Multipart)
+# ============================================================
+@router.post("")
+async def run_pipeline(
+    reference_image: UploadFile = File(...),
+    original_image: UploadFile = File(...),
+    user_prompt: str = Form(...)
+):
+    # Read bytes from the uploaded files
+    ref_bytes = await reference_image.read()
+    orig_bytes = await original_image.read()
+    
+    # Pass bytes and prompt string to the pipeline
+    return ImageEditingPipeline().process(ref_bytes, orig_bytes, user_prompt)
+
+
+# ============================================================
+# CLI MAIN (Adapted to read files into bytes)
+# ============================================================
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) < 4:
+        print("Usage: python REPLICATIONpipeline.py <ref.jpg> <ori.jpg> <prompt>")
+        sys.exit(1)
+
+    ref_path = sys.argv[1]
+    ori_path = sys.argv[2]
+    prompt = " ".join(sys.argv[3:])
+
+    # Simulate the endpoint by reading files into bytes here
+    try:
+        with open(ref_path, "rb") as f:
+            ref_bytes = f.read()
+        with open(ori_path, "rb") as f:
+            ori_bytes = f.read()
+            
+        result = ImageEditingPipeline().process(ref_bytes, ori_bytes, prompt)
+        print(json.dumps(result, indent=2))
+        
+    except FileNotFoundError as e:
+        print(f"Error: {e}")
