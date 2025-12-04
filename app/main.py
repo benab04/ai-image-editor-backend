@@ -27,13 +27,10 @@ app = FastAPI(
 )
 
 def start_instrumentator(app: FastAPI) -> None:
-    instr = Instrumentator(
-        should_instrument_requests=True,
-        should_group_status_codes=True,
-        should_ignore_untemplated=True,
-    )
-    # Add extra default collectors (process, platform, GC, filesystem, etc.)
-    instr.instrument(app).expose(app, endpoint="/metrics")
+    instr = Instrumentator()                # no kwargs here
+    instr.instrument(app)                   # instrument the app
+    instr.expose(app, endpoint="/metrics")  # expose /metrics
+    
 
 start_instrumentator(app)
 
