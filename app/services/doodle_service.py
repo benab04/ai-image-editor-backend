@@ -1,11 +1,11 @@
 """
 Service layer for doodle/sketch processing
-S2 Image Pipeline with Qwen3VL API and Flux API
+Doodle Processing with Qwen3VL API and Flux API
 """
 import os
 import time
 import base64
-import httpx  # CHANGED: Replaced requests with httpx
+import httpx
 from io import BytesIO
 from PIL import Image
 import numpy as np
@@ -15,10 +15,8 @@ from dotenv import load_dotenv
 
 from app.core.config import settings
 
-# Load .env file (try current directory and parent directory)
 env_loaded = load_dotenv()
 if not env_loaded:
-    # Try loading from project root
     import pathlib
     project_root = pathlib.Path(__file__).parent.parent.parent
     env_loaded = load_dotenv(dotenv_path=project_root / ".env")
@@ -42,19 +40,19 @@ else:
 def numpy_to_pil_image(image: np.ndarray) -> Image.Image:
     """
     Convert numpy array to PIL Image.
-    
+
     Args:
         image: Image as numpy array (BGR format from OpenCV)
-        
+
     Returns:
         PIL Image in RGB format
     """
     if image is None or not isinstance(image, np.ndarray):
         raise ValueError("Image must be a numpy array")
-    
+
     if len(image.shape) < 2:
         raise ValueError("Image must be at least 2D")
-    
+
     # Convert numpy array to PIL Image
     if len(image.shape) == 2:
         # Grayscale
@@ -65,16 +63,16 @@ def numpy_to_pil_image(image: np.ndarray) -> Image.Image:
             pil_image = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         elif image.shape[2] == 4:
             # BGRA to RGBA
-            pil_image = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA))
+            pil_image = Image.fromarray(
+                cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA))
         else:
             raise ValueError(f"Unsupported image shape: {image.shape}")
     else:
         raise ValueError(f"Unsupported image dimensions: {len(image.shape)}")
-    
+
     return pil_image
 
 
-# CHANGED: Added 'async'
 async def call_qwen3vl_generate_upload(
     image1: Union[np.ndarray, str, Image.Image],
     image2: Union[np.ndarray, str, Image.Image],
@@ -82,9 +80,6 @@ async def call_qwen3vl_generate_upload(
     user_prompt: Optional[str] = None,
     api_url: Optional[str] = None,
     api_key: Optional[str] = None,
-    max_tokens: int = 512,
-    temperature: float = 0.7,
-    top_p: float = 0.9,
     timeout: Optional[int] = None
 ) -> dict:
     """
@@ -93,10 +88,10 @@ async def call_qwen3vl_generate_upload(
     # Use settings if not provided
     api_url = os.getenv("QWEN_VL_4B_URL")
     timeout = settings.QWEN3VL_TIMEOUT
-    
+
     # Construct full endpoint URL
     endpoint = f"{api_url.rstrip('/')}{settings.QWEN3VL_API_ENDPOINT}"
-    
+
     # Convert image1 to PIL Image if needed
     if isinstance(image1, np.ndarray):
         pil_image1 = numpy_to_pil_image(image1)
@@ -104,9 +99,7 @@ async def call_qwen3vl_generate_upload(
         pil_image1 = Image.open(image1).convert('RGB')
     elif isinstance(image1, Image.Image):
         pil_image1 = image1.convert('RGB')
-    else:
-        raise ValueError("image1 must be numpy array, PIL Image, or file path")
-    
+
     # Convert image2 to PIL Image if needed
     if isinstance(image2, np.ndarray):
         pil_image2 = numpy_to_pil_image(image2)
@@ -114,52 +107,41 @@ async def call_qwen3vl_generate_upload(
         pil_image2 = Image.open(image2).convert('RGB')
     elif isinstance(image2, Image.Image):
         pil_image2 = image2.convert('RGB')
-    else:
-        raise ValueError("image2 must be numpy array, PIL Image, or file path")
-    
+
     # Convert PIL Images to bytes for file upload
     buffer1 = BytesIO()
     pil_image1.save(buffer1, format='PNG')
     image1_bytes = buffer1.getvalue()
-    
+
     buffer2 = BytesIO()
     pil_image2.save(buffer2, format='PNG')
     image2_bytes = buffer2.getvalue()
-    
+
     # Combine system and user prompts
     if user_prompt:
         full_prompt = f"{system_prompt}\n\n{user_prompt}"
     else:
         full_prompt = system_prompt
-    
+
     # Prepare multipart/form-data payload
     files = [
         ('images', ('image1.png', image1_bytes, 'image/png')),
         ('images', ('image2.png', image2_bytes, 'image/png'))
     ]
-    
+
     # Form data fields
     data = {
         'prompt': full_prompt
     }
-    
-    # # Optional parameters
-    # if max_tokens:
-    #     data['max_tokens'] = str(max_tokens)
-    # if temperature is not None:
-    #     data['temperature'] = str(temperature)
-    # if top_p is not None:
-    #     data['top_p'] = str(top_p)
-    
+
     # Prepare headers
     headers = {}
     if api_key:
         headers['Authorization'] = f'Bearer {api_key}'
-    
+
     start_time = time.time()
-    
+
     try:
-        # CHANGED: Use httpx.AsyncClient
         async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 endpoint,
@@ -167,9 +149,9 @@ async def call_qwen3vl_generate_upload(
                 data=data,
                 headers=headers
             )
-        
+
         elapsed_time = time.time() - start_time
-        
+
         if response.status_code != 200:
             error_msg = f"Qwen3VL API returned status {response.status_code}"
             try:
@@ -182,38 +164,41 @@ async def call_qwen3vl_generate_upload(
                     error_msg += f": {str(error_detail)[:500]}"
             except:
                 error_msg += f": {response.text[:500]}"
-            
-            print(f"[Qwen3VL API] Request failed after {elapsed_time:.2f} seconds")
+
+            print(
+                f"[Qwen3VL API] Request failed after {elapsed_time:.2f} seconds")
             raise RuntimeError(error_msg)
-        
+
         result = response.json()
-        
+
         if isinstance(result, dict):
             result['_timing'] = {
                 'elapsed_time_seconds': elapsed_time,
                 'elapsed_time_formatted': f"{elapsed_time:.2f}s"
             }
-    
+
         print(f"[Qwen3VL API] Request completed in {elapsed_time:.2f} seconds")
         return result
-        
+
     except httpx.TimeoutException:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[Qwen3VL API] Request timed out after {elapsed_time:.2f} seconds")
+        print(
+            f"[Qwen3VL API] Request timed out after {elapsed_time:.2f} seconds")
         raise RuntimeError("Qwen3VL API request timed out")
     except httpx.RequestError as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[Qwen3VL API] Request failed after {elapsed_time:.2f} seconds: {e}")
+        print(
+            f"[Qwen3VL API] Request failed after {elapsed_time:.2f} seconds: {e}")
         raise RuntimeError(f"Qwen3VL API request failed: {e}")
     except RuntimeError:
         raise
     except Exception as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[Qwen3VL API] Unexpected error after {elapsed_time:.2f} seconds: {e}")
+        print(
+            f"[Qwen3VL API] Unexpected error after {elapsed_time:.2f} seconds: {e}")
         raise RuntimeError(f"Failed to call Qwen3VL API: {e}")
 
 
-# CHANGED: Added 'async'
 async def call_flux_api(
     image: Union[np.ndarray, str, Image.Image],
     prompt: str,
@@ -228,7 +213,6 @@ async def call_flux_api(
     """
     Make API call to FLUX API (ASYNC).
     """
-    # Use FLUX_URL from .env if not provided
     if api_url is None:
         if FLUX_URL is None:
             raise ValueError(
@@ -237,7 +221,7 @@ async def call_flux_api(
         api_url = FLUX_URL
     if timeout is None:
         timeout = settings.FLUX_API_TIMEOUT
-    
+
     # Convert image to PIL Image if needed
     if isinstance(image, np.ndarray):
         pil_image = numpy_to_pil_image(image)
@@ -247,31 +231,31 @@ async def call_flux_api(
         pil_image = image.convert('RGB')
     else:
         raise ValueError("image must be numpy array, PIL Image, or file path")
-    
+
     # Validate prompt
     if not prompt or len(prompt.strip()) == 0:
         raise ValueError("Prompt cannot be empty")
-    
+
     # Combine system and user prompts if system prompt is provided
     if system_prompt:
         full_prompt = f"{system_prompt}\n\n{prompt}"
     else:
         full_prompt = prompt
-    
+
     # Convert PIL Image to base64
     buffer = BytesIO()
     pil_image.save(buffer, format='PNG')
     image_bytes = buffer.getvalue()
     image_base64 = base64.b64encode(image_bytes).decode('utf-8')
-    
+
     # Prepare API request headers
     headers = {
         "Content-Type": "application/json"
     }
-    
+
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    
+
     # Prepare payload
     payload = {
         "prompt": full_prompt,
@@ -280,20 +264,19 @@ async def call_flux_api(
         "seed": int(seed),
         "images_base64": [image_base64]
     }
-    
+
     start_time = time.time()
-    
+
     try:
-        # CHANGED: Use httpx.AsyncClient
         async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 api_url,
                 json=payload,
                 headers=headers
             )
-        
+
         elapsed_time = time.time() - start_time
-        
+
         if response.status_code != 200:
             error_msg = f"FLUX API returned status {response.status_code}"
             try:
@@ -306,15 +289,16 @@ async def call_flux_api(
                     error_msg += f": {str(error_detail)[:500]}"
             except:
                 error_msg += f": {response.text[:500]}"
-            
-            print(f"[FLUX API] Request failed after {elapsed_time:.2f} seconds")
+
+            print(
+                f"[FLUX API] Request failed after {elapsed_time:.2f} seconds")
             raise RuntimeError(error_msg)
-        
+
         result = response.json()
-        
+
         # Extract generated image from response
         img_array = None
-        
+
         # Handle case where response is a direct string (base64 image)
         if isinstance(result, str):
             try:
@@ -322,8 +306,9 @@ async def call_flux_api(
                 img = Image.open(BytesIO(img_data))
                 img_array = np.array(img)
             except Exception as e:
-                raise ValueError(f"Failed to decode base64 image from string response: {e}")
-        
+                raise ValueError(
+                    f"Failed to decode base64 image from string response: {e}")
+
         # Handle case where response is a JSON object
         elif isinstance(result, dict):
             if "image" in result:
@@ -349,45 +334,48 @@ async def call_flux_api(
                             break
                         except:
                             continue
-        
+
         if img_array is None:
-            raise ValueError(f"Could not find image in API response. Response type: {type(result)}, Response: {str(result)[:200]}")
-        
+            raise ValueError(
+                f"Could not find image in API response. Response type: {type(result)}, Response: {str(result)[:200]}")
+
         # Convert RGB to BGR for consistency with OpenCV
         if len(img_array.shape) == 3 and img_array.shape[2] == 3:
             img_array = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
-        
+
         print(f"[FLUX API] Request completed in {elapsed_time:.2f} seconds")
         return img_array
-        
+
     except httpx.TimeoutException:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
         print(f"[FLUX API] Request timed out after {elapsed_time:.2f} seconds")
         raise RuntimeError(f"FLUX API request timed out")
     except httpx.RequestError as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[FLUX API] Request failed after {elapsed_time:.2f} seconds: {e}")
+        print(
+            f"[FLUX API] Request failed after {elapsed_time:.2f} seconds: {e}")
         raise RuntimeError(f"FLUX API request failed: {e}")
     except ValueError as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[FLUX API] Validation/parsing error after {elapsed_time:.2f} seconds: {e}")
+        print(
+            f"[FLUX API] Validation/parsing error after {elapsed_time:.2f} seconds: {e}")
         raise
     except RuntimeError:
         raise
     except Exception as e:
         elapsed_time = time.time() - start_time if 'start_time' in locals() else 0
-        print(f"[FLUX API] Unexpected error after {elapsed_time:.2f} seconds: {e}")
+        print(
+            f"[FLUX API] Unexpected error after {elapsed_time:.2f} seconds: {e}")
         raise RuntimeError(f"Failed to process FLUX API response: {e}")
 
 
 class S2Pipeline:
     """Main pipeline for sketch processing with Qwen3VL and Flux."""
-    
+
     def __init__(self):
         """Initialize the pipeline."""
         pass
-    
-    # CHANGED: Added 'async'
+
     async def process_sketch(
         self,
         doodle_image: np.ndarray,
@@ -400,52 +388,43 @@ class S2Pipeline:
         # Validate inputs
         if doodle_image is None or sketched_image is None:
             raise ValueError("doodle_image and sketched_image are required")
-        
+
         if not isinstance(doodle_image, np.ndarray) or not isinstance(sketched_image, np.ndarray):
-            raise TypeError("doodle_image and sketched_image must be numpy arrays")
-        
+            raise TypeError(
+                "doodle_image and sketched_image must be numpy arrays")
+
         if len(doodle_image.shape) < 2 or len(sketched_image.shape) < 2:
             raise ValueError("Images must be at least 2D arrays")
-        
+
         # Step 1: Get inpainting command from Qwen3VL 8B API
         try:
             system_prompt = """You are an expert at analyzing images and generating precise inpainting commands for image editing.  Your task is to analyze the images and generate a clear, direct inpainting command.  RULES: - Look at both images carefully - Identify what object is being drawn or sketched - Generate a command in this exact format: "Replace the sketched region in this with {object_name} without changing anything else in the image" - Use the actual object name you identify (e.g., airplane, apple, car, dog) - Return ONLY the command, nothing else - No explanations, no extra text  EXAMPLES: - If sketch is an airplane → "Replace the sketched region in this with airplane without changing anything else in the image" - If sketch is an apple → "Replace the sketched region in this with apple without changing anything else in the image" - If sketch is a car → "Replace the sketched region in this with car without changing anything else in the image"  Return ONLY the command in the format above."""
-            
+
             user_prompt = "What object do you see in these images?"
-            
-            # CHANGED: Added 'await'
+
             result = await call_qwen3vl_generate_upload(
                 image1=doodle_image,
                 image2=sketched_image,
                 system_prompt=system_prompt,
                 user_prompt=user_prompt
             )
-            
-            # # Extract inpainting command from response
-            # if isinstance(result, dict):
-            #     inpainting_command = (
-            #         result.get("text") or 
-            #         result.get("content") or 
-            #         result.get("response") or 
-            #         result.get("output") or
-            #         str(result)
-            #     )
-            # else:
-            #     inpainting_command = str(result)
+
             inpainting_command = result["answer"]
-            
+
             # Clean up the command
             inpainting_command = inpainting_command.strip()
-            print(f"[Pipeline] Generated inpainting command: {inpainting_command}")
+            print(
+                f"[Pipeline] Generated inpainting command: {inpainting_command}")
         except Exception as e:
             print(f"[Pipeline] Qwen3VL command generation failed: {e}")
             # Fallback to default command
             inpainting_command = "Replace the sketched region in this with object without changing anything else in the image"
-            print(f"[Pipeline] Using fallback inpainting command: {inpainting_command}")
-        
+            print(
+                f"[Pipeline] Using fallback inpainting command: {inpainting_command}")
+
         if not inpainting_command or len(inpainting_command.strip()) == 0:
             raise RuntimeError("Failed to generate inpainting command")
-        
+
         # Step 2: Generate final image with Flux inpainting
         try:
             flux_system_prompt = """You generate precise image inpainting instructions.
@@ -461,7 +440,7 @@ STRICT RULES:
 - Don't add any other text or comments.
 - Don't alter the original image context.
 - Don't alter the image overall keep the originality of the image and then just add the object in the place of the sketched region."""
-            
+
             # CHANGED: Added 'await'
             final_image = await call_flux_api(
                 image=sketched_image,
@@ -471,39 +450,40 @@ STRICT RULES:
                 guidance_scale=4.0,
                 seed=42
             )
-            
+
             # Validate final image
             if final_image is None or not isinstance(final_image, np.ndarray):
                 raise RuntimeError("Flux generator returned invalid image")
-            
+
         except Exception as e:
             error_msg = str(e)
             if "status 500" in error_msg or "device" in error_msg.lower():
                 print(f"[Pipeline] Flux API server error: {error_msg[:200]}")
-                print(f"[Pipeline] Using sketched_image as fallback (Flux API unavailable)")
+                print(
+                    f"[Pipeline] Using sketched_image as fallback (Flux API unavailable)")
             else:
                 print(f"[Pipeline] Flux API error: {error_msg[:200]}")
                 print(f"[Pipeline] Using sketched_image as fallback")
-            
+
             # Return sketched/composite image as fallback if Flux API fails
             final_image = sketched_image.copy()
-        
+
         # Prepare result
         result = {
             "inpainting_command": inpainting_command,
             "final_image": final_image
         }
-        
+
         # Add image_context if provided
         if image_context:
             result["image_context"] = image_context
-        
+
         return result
 
 
 class DoodleService:
     """Service class for doodle processing operations using S2 Image Pipeline"""
-    
+
     @staticmethod
     # CHANGED: Added 'async'
     async def process_doodle(
@@ -515,21 +495,23 @@ class DoodleService:
         Process sketch through the S2 Image Pipeline (ASYNC).
         """
         start_time = time.time()
-        
+
         try:
             # Convert file bytes to PIL Images (CPU Bound, kept synchronous for simplicity)
             doodle_img = Image.open(BytesIO(doodle_file_bytes)).convert('RGB')
-            sketched_img = Image.open(BytesIO(sketched_file_bytes)).convert('RGB')
-            
+            sketched_img = Image.open(
+                BytesIO(sketched_file_bytes)).convert('RGB')
+
             # Convert PIL Images to numpy arrays
             doodle_array = np.array(doodle_img)
             if len(doodle_array.shape) == 3 and doodle_array.shape[2] == 3:
                 doodle_array = cv2.cvtColor(doodle_array, cv2.COLOR_RGB2BGR)
-            
+
             sketched_array = np.array(sketched_img)
             if len(sketched_array.shape) == 3 and sketched_array.shape[2] == 3:
-                sketched_array = cv2.cvtColor(sketched_array, cv2.COLOR_RGB2BGR)
-            
+                sketched_array = cv2.cvtColor(
+                    sketched_array, cv2.COLOR_RGB2BGR)
+
             # Process through S2 pipeline
             pipeline = S2Pipeline()
             # CHANGED: Added 'await'
@@ -538,29 +520,31 @@ class DoodleService:
                 sketched_image=sketched_array,
                 image_context=image_context
             )
-            
+
             # Convert final image (numpy array) to base64
             final_image = result["final_image"]
             if isinstance(final_image, np.ndarray):
                 # Convert BGR to RGB for PIL
                 if len(final_image.shape) == 3 and final_image.shape[2] == 3:
-                    final_image_rgb = cv2.cvtColor(final_image, cv2.COLOR_BGR2RGB)
+                    final_image_rgb = cv2.cvtColor(
+                        final_image, cv2.COLOR_BGR2RGB)
                 else:
                     final_image_rgb = final_image
-                
+
                 # Convert to PIL Image
                 pil_image = Image.fromarray(final_image_rgb)
-                
+
                 # Save to bytes and encode
                 buffer = BytesIO()
                 pil_image.save(buffer, format='PNG')
                 final_image_bytes = buffer.getvalue()
-                final_image_base64 = base64.b64encode(final_image_bytes).decode('utf-8')
+                final_image_base64 = base64.b64encode(
+                    final_image_bytes).decode('utf-8')
             else:
                 raise ValueError("Final image is not a numpy array")
-            
+
             processing_time = round(time.time() - start_time, 2)
-            
+
             response = {
                 "success": True,
                 "result_image": final_image_base64,
@@ -571,12 +555,12 @@ class DoodleService:
                 },
                 "message": f"Doodle processing completed successfully in {processing_time}s!"
             }
-            
+
             if image_context:
                 response["metadata"]["image_context"] = image_context
-            
+
             return response
-            
+
         except Exception as e:
             processing_time = round(time.time() - start_time, 2)
             print(f"[Doodle Service] Error: {e}")

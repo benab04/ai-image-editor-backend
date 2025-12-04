@@ -4,15 +4,13 @@ Forwards requests to QWEN_VL_API_URL/replicate
 """
 import os
 import traceback
-import httpx  # CHANGED: Replaced requests with httpx
-from typing import Optional
+import httpx    
 from fastapi import APIRouter, HTTPException, File, UploadFile, Form
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# Load QWEN_VL_API_URL from .env
 QWEN_VL_API_URL = os.getenv("QWEN_VL_API_URL")
 if not QWEN_VL_API_URL:
     print("⚠️  WARNING: QWEN_VL_API_URL environment variable is not set.")
@@ -81,8 +79,6 @@ async def replicate(
             'user_prompt': user_prompt
         }
         
-        # Forward the request to QWEN_VL_API_URL/replicate
-        # CHANGED: Use httpx.AsyncClient with await
         async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(
                 api_url,
@@ -90,7 +86,6 @@ async def replicate(
                 data=data
             )
         
-        # Return the response as-is
         if response.headers.get("content-type", "").startswith("application/json"):
             return response.json()
         else:
