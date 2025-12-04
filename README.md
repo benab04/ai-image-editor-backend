@@ -12,7 +12,7 @@ This API platform integrates state-of-the-art AI models for various creative tas
 - **Doodle to Image** - Convert sketches and doodles into realistic images
 - **Drag and Drop (DND)** - Interactive object relocation and composition
 - **Image Editing** - Advanced AI-powered image editing tools
-- **KOntinuous Kontext (KK)** - Advanced compositional editing and generation
+- **Kontinuous Kontext (KK)** - Advanced compositional editing and generation
 - **Poster Generation** - Automated poster creation with customizable text and layouts
 - **Replicate Integration** - Access to Replicate's model pipeline ecosystem
 - **SAM3 Segmentation** - Segment Anything Model v3 for precise object detection
@@ -97,6 +97,7 @@ python -m venv venv
 ### 3. Activate Virtual Environment
 
 **Linux/MacOS:**
+
 ```
 
 source venv/bin/activate
@@ -104,6 +105,7 @@ source venv/bin/activate
 ```
 
 **Windows:**
+
 ```
 
 venv\Scripts\activate
@@ -384,6 +386,7 @@ docker run -p 8000:8000 --env-file .env ai-creative-studio
 ### Cloud Platforms
 
 The application is deployment-ready for:
+
 - AWS EC2/ECS/Lambda
 - Google Cloud Run
 - Azure App Service
@@ -412,6 +415,7 @@ Contributions are welcome! Please follow these guidelines:
 ## Support
 
 For issues, questions, or contributions:
+
 - Open an issue on GitHub
 - Contact the development team
 - Check the documentation at `/docs`
@@ -419,10 +423,14 @@ For issues, questions, or contributions:
 ## Acknowledgments
 
 This project integrates models and techniques from:
+
 - Hugging Face Transformers and Diffusers
 - Replicate API
 - Segment Anything Model
 - FLUX
 - Modal Labs for serverless GPU infrastructure
 - And many other open-source AI projects
+
+```
+
 ```
