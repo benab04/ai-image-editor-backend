@@ -51,7 +51,7 @@ class EditService:
         PREPEND_PROMPT = "only make changes in the image 1 region corresponding to the white region in image 2"
 
         payload = {
-            "prompt": prompt,
+            "prompt": PREPEND_PROMPT + "====" + prompt,
             "num_inference_steps": num_inference_steps,
             "guidance_scale": guidance_scale,
             "seed": seed,
