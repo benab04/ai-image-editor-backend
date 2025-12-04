@@ -223,8 +223,12 @@ class DNDService:
         NOW ASYNC.
         """
         
+        # Always print coordinates (even in production)
+        print(f"📍 Old Coordinates: {old_coordinates}")
+        print(f"📍 New Coordinates: {new_coordinates}")
+        
         # Determine debug status
-        debug_enabled = False
+        debug_enabled = enable_debug
         debug_folder = None
         
         if debug_enabled:
@@ -430,14 +434,21 @@ class DNDService:
         flux_result_with_hole_pil.save(flux_result_with_hole_buffer, format='JPEG')
         flux_result_with_hole_base64 = base64.b64encode(flux_result_with_hole_buffer.getvalue()).decode('utf-8')
         
-        # Convert shifted image to base64 for Flux API
+        # Convert shifted RGBA to RGB with BLACK background for Flux API
+        shifted_object_rgb = np.zeros((height, width, 3), dtype=np.uint8)  # Black background
+        shifted_object_rgb[shifted_mask == 1] = shifted_rgba[shifted_mask == 1, :3]  # Copy only object pixels
+        
+        # Convert to PIL and base64
+        shifted_rgb_pil = Image.fromarray(shifted_object_rgb, mode='RGB')
+        DNDService.save_debug_image(debug_folder, "06e_shifted_object_black_bg", shifted_rgb_pil)
+        
         shifted_img_buffer = BytesIO()
-        shifted_rgba_pil.save(shifted_img_buffer, format='PNG')
+        shifted_rgb_pil.save(shifted_img_buffer, format='JPEG')
         shifted_img_base64 = base64.b64encode(shifted_img_buffer.getvalue()).decode('utf-8')
         
         # Step 7: Flux Fusion/Blending
         print("Step 7: Calling Flux API for fusion/blending...")
-        fusion_prompt = "inpaint the second image using the first image and make the first image, make the object small or big depending on the size in the first image, blend the object naturally into the scene. also remove weird shadows or reflections, if any"
+        fusion_prompt = "inpaint the second image using the first image and make the first image. add natural shadow on the object"
         
         # CHANGED: Added 'await'
         final_result_base64 = await DNDService.call_flux_api(
@@ -445,6 +456,10 @@ class DNDService:
             images_base64=[shifted_img_base64, flux_result_with_hole_base64],
             num_inference_steps=10
         )
+
+        # save shifted_img_base64 and flux_result_with_hole_base64 for debugging
+        DNDService.save_debug_image(debug_folder, "FINAL2", shifted_img_base64, is_base64=True)
+        DNDService.save_debug_image(debug_folder, "FINAL1", flux_result_with_hole_base64, is_base64=True)
         
         # Debug: Save Final
         DNDService.save_debug_image(debug_folder, "09_final_result", final_result_base64, is_base64=True)
