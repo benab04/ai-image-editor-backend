@@ -26,7 +26,16 @@ app = FastAPI(
     version=settings.APP_VERSION
 )
 
-Instrumentator().instrument(app).expose(app)
+def start_instrumentator(app: FastAPI) -> None:
+    instr = Instrumentator(
+        should_instrument_requests=True,
+        should_group_status_codes=True,
+        should_ignore_untemplated=True,
+    )
+    # Add extra default collectors (process, platform, GC, filesystem, etc.)
+    instr.instrument(app).expose(app, endpoint="/metrics")
+
+start_instrumentator(app)
 
 # ==========================================
 #  YOUR NEW LOGGING MIDDLEWARE

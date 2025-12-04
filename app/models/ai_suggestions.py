@@ -12,7 +12,7 @@ from app.ai_suggestions.schemas import AIAnalysisResponse, ProcessResponse
 import os
 
 # Qwen-VL Endpoint (Analysis)
-MODAL_ENDPOINT = f"{os.environ.get('QWEN_VL_API_URL')}/generate"
+MODAL_ENDPOINT = f"{os.environ.get('QWEN_VL_4B_URL')}/generate"
 # Flux Endpoint (Processing)
 FLUX_ENDPOINT = f"{os.environ.get('FLUX_URL')}/generate"
 
@@ -32,8 +32,8 @@ class AISuggestionsModel:
             # Note: Boolean/Int values are converted to strings for Form Data
             form_data = {
                 "prompt": SYSTEM_PROMPT_LUA,
-                "max_tokens": "2048",
-                "parse_json": "true" 
+                # "max_tokens": "2048",
+                # "parse_json": "true" 
             }
 
             # 2. Prepare File Data
@@ -58,15 +58,9 @@ class AISuggestionsModel:
                 
                 # 4. Parse Response (Logic remains the same as before)
                 raw_response = response.json()
-                json_str = ""
+                json_str = raw_response["answer"]
+                print(json_str)
                 
-                if isinstance(raw_response, dict) and "content" in raw_response:
-                    json_str = raw_response["content"]
-                elif isinstance(raw_response, dict) and "generated_text" in raw_response:
-                    json_str = raw_response["generated_text"]
-                else:
-                    print(f"⚠️ Warning: Unknown response format.")
-                    json_str = json.dumps(raw_response)
 
                 # 5. Clean Markdown
                 if isinstance(json_str, str):
