@@ -9,7 +9,6 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form
 
 from app.models.sam3 import (
-    SAM3SegmentResponse,
     SAM3SegmentBoxResponse
 )
 from app.services.sam3_service import SAM3Service
@@ -47,8 +46,7 @@ async def segment_image(
             except json.JSONDecodeError:
                 raise HTTPException(status_code=400, detail="Invalid JSON format for points")
 
-        # 3. Process segmentation
-        # CHANGED: Added 'await'
+
         result = await SAM3Service.segment_with_points(
             image_bytes=file_content,
             points=points_list
@@ -119,8 +117,6 @@ async def segment_image_with_box(
                     detail=f"Box {i} has invalid coordinates. x2 must be > x1 and y2 must be > y1"
                 )
         
-        # 5. Process segmentation
-        # CHANGED: Added 'await'
         result = await SAM3Service.segment_with_boxes(
             image_bytes=file_content,
             boxes=boxes_list,

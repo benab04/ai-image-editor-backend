@@ -1,23 +1,13 @@
-"""
-Main FastAPI application entry point.
-Contains routes for Style Transfer, Doodle, and DND.
-"""
-import traceback
 import time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from prometheus_fastapi_instrumentator import Instrumentator
+
 
 # Import Config
 from app.core.config import settings
 
 # Import Routers
 from app.routers import kk, style_transfer, doodle, dnd, sam3, poster, ai_suggestions, replicate, segment_everything, edit
-
-# Import Services & Models for Legacy Endpoints
-from app.models.style_transfer import StyleTransferByImageRequest, StyleTransferByTextRequest
-from app.services.style_transfer_service import StyleTransferService
-from app.services.doodle_service import DoodleService
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -26,13 +16,6 @@ app = FastAPI(
     version=settings.APP_VERSION
 )
 
-def start_instrumentator(app: FastAPI) -> None:
-    instr = Instrumentator()                # no kwargs here
-    instr.instrument(app)                   # instrument the app
-    instr.expose(app, endpoint="/metrics")  # expose /metrics
-    
-
-start_instrumentator(app)
 
 # ==========================================
 #  YOUR NEW LOGGING MIDDLEWARE
@@ -41,17 +24,17 @@ start_instrumentator(app)
 async def log_execution_time(request: Request, call_next):
     # 1. Record the start time
     start_time = time.perf_counter()
-    
+
     # 2. Let the request process (goes to your routers: doodle, style_transfer, etc.)
     response = await call_next(request)
-    
+
     # 3. Calculate time taken
     process_time = time.perf_counter() - start_time
-    
+
     # 4. Log it to the console (Terminal)
     # This prints: "API: /api/v1/doodle/process | Time: 0.12345s"
     print(f"API: {request.url.path} | Time: {process_time:.5f}s")
-    
+
     return response
 
 # CORS middleware
@@ -75,6 +58,7 @@ app.include_router(segment_everything.router)    # /api/v1/segment-everything/*
 app.include_router(edit.router)                  # /api/v1/edit/*
 app.include_router(kk.router)                    # /api/v1/generate
 
+
 @app.get("/")
 async def root():
     """Health check endpoint"""
@@ -84,6 +68,7 @@ async def root():
         "version": settings.APP_VERSION,
         "api_version": "v1"
     }
+
 
 @app.get("/api/v1/health")
 async def health_check():
@@ -114,7 +99,7 @@ async def health_check():
                 "text_decision": "POST /api/v1/poster/generate/text",
                 "apply_text": "POST /api/v1/poster/generate/text/apply"
             },
-            "Ai-Suggestions":{
+            "Ai-Suggestions": {
                 "suggestions": "POST /api/v1/ai/suggestions",
                 "apply": "POST /api/v1/ai/process"
             },
@@ -125,10 +110,12 @@ async def health_check():
                 "edit_and_segment": "POST /api/v1/edit/"
             },
             "generate": {
-                "kk/generate" : "POST /generate"
+                "kk/generate": "POST /generate"
             }
         }
     }
+
+
 @app.get("/wake")
 async def wakeModals():
     import os
@@ -164,64 +151,12 @@ async def wakeModals():
     async with httpx.AsyncClient() as client:
         # 4. Create a list of tasks to run concurrently
         tasks = [ping_service(client, url) for url in valid_urls]
-        
+
         # 5. Gather results (run all at once)
         results = await asyncio.gather(*tasks)
 
     return {"woken_services": results}
-    
 
-# # ============================================================================
-# # Legacy / Backward-Compatible Endpoints
-# # ============================================================================
-
-# @app.post("/api/style-transfer-by-image")
-# async def style_transfer_by_image_legacy(request: StyleTransferByImageRequest):
-#     """Legacy endpoint for Style Transfer by Image."""
-#     try:
-#         print(f"\n🎨 Style Transfer (Image) Legacy Request")
-#         if not request.source_image or not request.target_image:
-#             raise HTTPException(status_code=400, detail="Missing source_image or target_image")
-        
-#         result = StyleTransferService.transfer_by_image(
-#             request.source_image, request.target_image
-#         )
-#         return result
-#     except Exception as e:
-#         traceback.print_exc()
-#         raise HTTPException(status_code=500, detail=str(e))
-
-# @app.post("/api/style-transfer-by-text")
-# async def style_transfer_by_text_legacy(request: StyleTransferByTextRequest):
-#     """Legacy endpoint for Style Transfer by Text."""
-#     try:
-#         print(f"\n🎨 Style Transfer (Text) Legacy Request: {request.prompt}")
-#         if not request.source_image or not request.prompt:
-#             raise HTTPException(status_code=400, detail="Missing source_image or prompt")
-        
-#         result = StyleTransferService.transfer_by_text(
-#             request.source_image, request.prompt
-#         )
-#         return result
-#     except Exception as e:
-#         traceback.print_exc()
-#         raise HTTPException(status_code=500, detail=str(e))
-
-# @app.post("/api/doodle")
-# async def process_doodle_legacy(request: DoodleRequest):
-    """Legacy endpoint for Doodle Processing."""
-    try:
-        print("\n🎨 Doodle Processing Legacy Request")
-        if not request.original_image or not request.doodle_image or not request.composite_image:
-            raise HTTPException(status_code=400, detail="Missing required images")
-        
-        result = DoodleService.process_doodle(
-            request.original_image, request.doodle_image, request.composite_image
-        )
-        return result
-    except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
 
 # Local development entry point
 if __name__ == "__main__":

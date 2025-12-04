@@ -55,18 +55,15 @@ class SegmentEverythingService:
         return base64.b64encode(buffer).decode('utf-8')
     
     @staticmethod
-    # CHANGED: Added 'async'
     async def call_sam3_create_masks(image_bytes: bytes) -> List[str]:
         """
         Call SAM3 API to create masks for all objects (ASYNC).
         Sends raw bytes as multipart/form-data.
         """
-        # CHANGED: Prepare multipart/form-data instead of JSON
         files = {
             'file': ('input_image.jpg', image_bytes, 'image/jpeg')
         }
         
-        # CHANGED: async with httpx
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
                 SAM3_CREATE_MASKS_URL,

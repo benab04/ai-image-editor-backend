@@ -71,8 +71,7 @@ async def relocate_object(
         print(f"📍 Old coordinates: {old_coords}")
         print(f"📍 New coordinates: {new_coords}")
         
-        # Process relocation using the Service (pass file bytes directly)
-        # CHANGED: Added 'await' because the service method is now async
+
         result = await DNDService.relocate_object(
             image_bytes=file_contents,
             old_coordinates=old_coords,

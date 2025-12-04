@@ -2,7 +2,6 @@
 Pydantic models for Style Transfer feature
 """
 from pydantic import BaseModel, Field
-from typing import Optional
 
 
 class StyleTransferByImageRequest(BaseModel):

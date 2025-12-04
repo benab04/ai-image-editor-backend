@@ -32,10 +32,8 @@ class AISuggestionsModel:
             # Note: Boolean/Int values are converted to strings for Form Data
             form_data = {
                 "prompt": SYSTEM_PROMPT_LUA,
-                # "max_tokens": "2048",
-                # "parse_json": "true" 
+             
             }
-
             # 2. Prepare File Data
             # Key "image" must match the parameter name in your Modal function
             files = {

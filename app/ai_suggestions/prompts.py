@@ -1,8 +1,3 @@
-"""
-AI System Prompts
-Stores the instruction sets for the AI models.
-"""
-
 SYSTEM_PROMPT_LUA = """
 You are an automated image quality analysis and enhancement suggestion model. The user will NOT provide text — only an image. Analyze the image and generate exactly 5 prioritized improvement suggestions with corresponding enhancement prompts.
 
