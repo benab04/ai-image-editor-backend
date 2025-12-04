@@ -355,7 +355,13 @@ class DNDService:
 
         # Call LaMa
         # CHANGED: Added 'await'
-        inpainted_bytes = await DNDService.call_lama_api(image_bytes, mask_bytes)
+        # Convert expanded mask to bytes for LaMa API
+        mask_expanded_pil = Image.fromarray(mask_expanded * 255)
+        mask_expanded_buffer = BytesIO()
+        mask_expanded_pil.save(mask_expanded_buffer, format='PNG')
+        mask_expanded_bytes = base64.b64decode(base64.b64encode(mask_expanded_buffer.getvalue()).decode('utf-8'))
+        
+        inpainted_bytes = await DNDService.call_lama_api(image_bytes, mask_expanded_bytes)
         
         # Decode inpainted result to PIL Image for processing
         inpainted_image = Image.open(BytesIO(inpainted_bytes)).convert('RGB')
@@ -373,15 +379,15 @@ class DNDService:
         inpainted_base64 = base64.b64encode(inpainted_buffer.getvalue()).decode('utf-8')
         
         # CHANGED: Added 'await'
-        flux_result_base64 = await DNDService.call_flux_api(
-            prompt=remove_shadow_prompt,
-            images_base64=[inpainted_base64],
-            num_inference_steps=10
-        )
+        # flux_result_base64 = await DNDService.call_flux_api(
+        #     prompt=remove_shadow_prompt,
+        #     images_base64=[inpainted_base64],
+        #     num_inference_steps=10
+        # )
         
         # Step 6b: Create Hole in Flux Result (at NEW position)
         print("Step 6b: Creating hole in flux result at new position...")
-        
+        flux_result_base64 = inpainted_base64
         # Decode flux result ONCE (from base64 returned by API)
         flux_result_bytes = base64.b64decode(flux_result_base64)
         flux_result_image = Image.open(BytesIO(flux_result_bytes)).convert('RGB')
