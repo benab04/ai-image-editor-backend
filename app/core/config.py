@@ -47,8 +47,8 @@ class Settings(BaseSettings):
     
     # S2 Image Pipeline API URLs
     QWEN3VL_API_URL: str = "/"
-    QWEN3VL_API_ENDPOINT: str = "/generate-upload"
-    QWEN3VL_TIMEOUT: int = 60
+    QWEN3VL_API_ENDPOINT: str = "/generate"
+    QWEN3VL_TIMEOUT: int = 150
     # FLUX_URL is loaded from .env (same as other services)
 
     # AI Suggestions Configuration

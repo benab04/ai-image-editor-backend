@@ -12,7 +12,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from app.core.config import settings
 
 # Import Routers
-from app.routers import style_transfer, doodle, dnd, sam3, poster, ai_suggestions, replicate, segment_everything, edit
+from app.routers import kk, style_transfer, doodle, dnd, sam3, poster, ai_suggestions, replicate, segment_everything, edit
 
 # Import Services & Models for Legacy Endpoints
 from app.models.style_transfer import StyleTransferByImageRequest, StyleTransferByTextRequest
@@ -67,6 +67,7 @@ app.include_router(ai_suggestions.router)        # /api/v1/ai/*
 app.include_router(replicate.router)             # /api/v1/replicate/*
 app.include_router(segment_everything.router)    # /api/v1/segment-everything/*
 app.include_router(edit.router)                  # /api/v1/edit/*
+app.include_router(kk.router)                    # /api/v1/generate
 
 @app.get("/")
 async def root():
@@ -116,6 +117,9 @@ async def health_check():
             },
             "edit": {
                 "edit_and_segment": "POST /api/v1/edit/"
+            },
+            "generate": {
+                "kk/generate" : "POST /generate"
             }
         }
     }

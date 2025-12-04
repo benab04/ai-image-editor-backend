@@ -88,7 +88,7 @@ async def call_qwen3vl_generate_upload(
     timeout: Optional[int] = None
 ) -> dict:
     """
-    Make API call to Qwen3VL /generate-upload endpoint (ASYNC).
+    Make API call to Qwen3VL /generate endpoint (ASYNC).
     """
     # Use settings if not provided
     api_url = os.getenv("QWEN_VL_API_URL")
@@ -193,7 +193,7 @@ async def call_qwen3vl_generate_upload(
                 'elapsed_time_seconds': elapsed_time,
                 'elapsed_time_formatted': f"{elapsed_time:.2f}s"
             }
-        
+    
         print(f"[Qwen3VL API] Request completed in {elapsed_time:.2f} seconds")
         return result
         

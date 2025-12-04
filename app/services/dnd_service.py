@@ -355,7 +355,7 @@ class DNDService:
 
         # Call LaMa
         # CHANGED: Added 'await'
-        inpainted_bytes = await DNDService.call_lama_api(image_bytes_for_lama, mask_bytes_for_lama)
+        inpainted_bytes = await DNDService.call_lama_api(image_bytes, mask_bytes)
         
         # Decode inpainted result to PIL Image for processing
         inpainted_image = Image.open(BytesIO(inpainted_bytes)).convert('RGB')

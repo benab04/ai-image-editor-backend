@@ -39,7 +39,7 @@ class AISuggestionsModel:
             # 2. Prepare File Data
             # Key "image" must match the parameter name in your Modal function
             files = {
-                "image": ("input_image.jpg", image_content, "image/jpeg")
+                "images": ("input_image.jpg", image_content, "image/jpeg")
             }
             
             # 3. Async API Call (Multipart/Form-Data)
@@ -97,40 +97,39 @@ class AISuggestionsModel:
 
     async def process_enhancement(self, image_content: bytes, prompt: str, rank: int) -> ProcessResponse:
         """
-        Sends image + prompt to Flux as a file upload.
+        Sends image + prompt to Flux using the specific JSON structure with Base64 encoding.
         """
         try:
             # 1. Prepare the Prompt
             final_prompt = f"{prompt}{SAFEGUARD_SUFFIX}"
             
-            # 2. Prepare Form Data
-            form_data = {
-                "prompt": final_prompt,
-                "num_inference_steps": "10",
-                "guidance_scale": "4.5",
-                "seed": "42"
-            }
+            # 2. Convert Image Bytes to Base64 String
+            # The API expects "images_base64": ["string"]
+            base64_image = base64.b64encode(image_content).decode('utf-8')
 
-            # 3. Prepare File Data
-            # Key "image" must match the parameter name in your Modal function
-            files = {
-                "image": ("input_image.jpg", image_content, "image/jpeg")
+            # 3. Prepare JSON Payload (Strict Structure)
+            payload = {
+                "prompt": final_prompt,
+                "num_inference_steps": 10,  # Preserving your existing logic values
+                "guidance_scale": 4.5,      # Preserving your existing logic values
+                "seed": 42,
+                "images_base64": [base64_image] # Must be a list of strings
             }
 
             print(f"🎨 [AI Flux] Processing Rank {rank}: '{final_prompt}'")
 
-            # 4. Call Flux API (Multipart/Form-Data)
+            # 4. Call Flux API (JSON Mode)
+            # changed from 'data/files' to 'json' to match the target structure
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 response = await client.post(
                     FLUX_ENDPOINT,
-                    data=form_data,
-                    files=files
+                    json=payload
                 )
 
                 if response.status_code != 200:
                     raise Exception(f"Flux API Error {response.status_code}: {response.text}")
 
-                # 5. Handle Response (Logic remains the same, assuming Modal still returns JSON/Base64)
+                # 5. Handle Response (Logic remains the same)
                 result = response.json()
                 output_b64 = ""
                 

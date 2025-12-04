@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["generation"])
 
+router = APIRouter(
+    prefix="/api/v1/poster",
+    tags=["Poster"],
+    responses={404: {"description": "Not found"}},
+)
 
 @router.post("/generate", response_model=GenerateResponse)
 async def generate_image(
