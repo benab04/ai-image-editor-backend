@@ -123,6 +123,47 @@ async def health_check():
             }
         }
     }
+@app.get("/wake")
+async def wakeModals():
+    import os
+    import asyncio
+    import httpx
+    from dotenv import load_dotenv
+
+    # Load environment variables
+    load_dotenv()
+
+    # 1. Store URLs in a list for cleaner iteration
+    urls = [
+        f'{os.getenv("SAM3_URL")}/health',
+        f'{os.getenv("FLUX_URL")}/health',
+        f'{os.getenv("LAMA_URL")}/health',
+        f'{os.getenv("QWEN_SIMPLE_API_URL")}/health',
+        f'{os.getenv("QWEN_VL_API_URL")}/health',
+        f'{os.getenv("LAMA_CHAT_URL")}/health',
+        f'{os.getenv("KK_URL")}/health'
+    ]
+
+    valid_urls = [url for url in urls if "None" not in url]
+
+    async def ping_service(client, url):
+        try:
+            # specific timeout prevents hanging forever on a broken service
+            resp = await client.get(url, timeout=10.0)
+            return {"url": url, "status": resp.status_code}
+        except Exception as e:
+            return {"url": url, "error": str(e)}
+
+    # 3. Use httpx.AsyncClient to send requests
+    async with httpx.AsyncClient() as client:
+        # 4. Create a list of tasks to run concurrently
+        tasks = [ping_service(client, url) for url in valid_urls]
+        
+        # 5. Gather results (run all at once)
+        results = await asyncio.gather(*tasks)
+
+    return {"woken_services": results}
+    
 
 # # ============================================================================
 # # Legacy / Backward-Compatible Endpoints

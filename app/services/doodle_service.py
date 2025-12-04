@@ -91,7 +91,7 @@ async def call_qwen3vl_generate_upload(
     Make API call to Qwen3VL /generate endpoint (ASYNC).
     """
     # Use settings if not provided
-    api_url = os.getenv("QWEN_VL_API_URL")
+    api_url = os.getenv("QWEN_VL_4B_URL")
     timeout = settings.QWEN3VL_TIMEOUT
     
     # Construct full endpoint URL
@@ -143,13 +143,13 @@ async def call_qwen3vl_generate_upload(
         'prompt': full_prompt
     }
     
-    # Optional parameters
-    if max_tokens:
-        data['max_tokens'] = str(max_tokens)
-    if temperature is not None:
-        data['temperature'] = str(temperature)
-    if top_p is not None:
-        data['top_p'] = str(top_p)
+    # # Optional parameters
+    # if max_tokens:
+    #     data['max_tokens'] = str(max_tokens)
+    # if temperature is not None:
+    #     data['temperature'] = str(temperature)
+    # if top_p is not None:
+    #     data['top_p'] = str(top_p)
     
     # Prepare headers
     headers = {}
@@ -421,17 +421,18 @@ class S2Pipeline:
                 user_prompt=user_prompt
             )
             
-            # Extract inpainting command from response
-            if isinstance(result, dict):
-                inpainting_command = (
-                    result.get("text") or 
-                    result.get("content") or 
-                    result.get("response") or 
-                    result.get("output") or
-                    str(result)
-                )
-            else:
-                inpainting_command = str(result)
+            # # Extract inpainting command from response
+            # if isinstance(result, dict):
+            #     inpainting_command = (
+            #         result.get("text") or 
+            #         result.get("content") or 
+            #         result.get("response") or 
+            #         result.get("output") or
+            #         str(result)
+            #     )
+            # else:
+            #     inpainting_command = str(result)
+            inpainting_command = result["answer"]
             
             # Clean up the command
             inpainting_command = inpainting_command.strip()
