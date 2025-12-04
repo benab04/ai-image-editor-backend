@@ -448,10 +448,9 @@ def main():
     # Load Configuration
     urls = load_modal_urls()
 
-    qwen_url = urls.get('QWEN_SIMPLE_API_URL') or os.getenv('QWEN_SIMPLE_API_URL') or "https://sakshamkumar1415--qwen-simple-api-fastapi-app.modal.run"
-    flux_url = urls.get('FLUX_URL') or os.getenv('FLUX_URL') or "https://rohankumarpandey234--flux-2-production-fastapi-app.modal.run"
-    # New Qwen3-VL API endpoint
-    vlm_url = urls.get('QWEN_VL_API_URL') or os.getenv('QWEN_VL_API_URL') or "https://rohankumarpandey234--qwen3-vl-4b-service-test-qwenvlmode-015600.modal.run"
+    qwen_url = urls.get('QWEN_SIMPLE_API_URL') 
+    flux_url = urls.get('FLUX_URL')
+    vlm_url = urls.get('QWEN_VL_4B_URL') 
 
     pipeline = PosterGenerationPipeline(qwen_url, flux_url, vlm_url)
     pipeline.run()
