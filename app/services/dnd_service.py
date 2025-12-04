@@ -283,9 +283,6 @@ class DNDService:
         # Step 4: Create Shifted Image (The "Drag & Drop" Math)
         print("Step 4: Creating shifted image...")
         
-        mask_3channel = np.stack([mask_binary] * 3, axis=-1)
-        extracted_object = original_array * mask_3channel
-        
         # Calculate Bounding Box
         rows = np.any(mask_binary, axis=1)
         cols = np.any(mask_binary, axis=0)
@@ -298,28 +295,19 @@ class DNDService:
         offset_x = new_coordinates[0] - object_center_x
         offset_y = new_coordinates[1] - object_center_y
 
-        # Initialize New Image
-        new_image = np.zeros_like(original_array)
-        
-        # Calculate Destination Bounds
-        new_rmin = max(0, rmin + offset_y)
-        new_rmax = min(new_image.shape[0], rmax + offset_y + 1)
-        new_cmin = max(0, cmin + offset_x)
-        new_cmax = min(new_image.shape[1], cmax + offset_x + 1)
-
-        # Calculate Source Bounds
-        src_rmin = rmin + (new_rmin - (rmin + offset_y))
-        src_rmax = rmax + 1 + (new_rmax - (rmax + offset_y + 1))
-        src_cmin = cmin + (new_cmin - (cmin + offset_x))
-        src_cmax = cmax + 1 + (new_cmax - (cmax + offset_x + 1))
-
-        # Perform the Shift (Object)
-        new_image[new_rmin:new_rmax, new_cmin:new_cmax] = extracted_object[src_rmin:src_rmax, src_cmin:src_cmax]
-        
-        # Perform the Shift (Mask)
+        # Create shifted mask using affine transformation
         print("Step 4b: Creating shifted mask...")
-        shifted_mask = np.zeros_like(mask_binary)
-        shifted_mask[new_rmin:new_rmax, new_cmin:new_cmax] = mask_binary[src_rmin:src_rmax, src_cmin:src_cmax]
+        M = np.float32([[1, 0, offset_x], [0, 1, offset_y]])
+        height, width = original_array.shape[:2]
+        
+        shifted_mask = cv2.warpAffine(
+            mask_binary,
+            M,
+            (width, height),
+            flags=cv2.INTER_NEAREST,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=0
+        )
         
         # Debug: Save Shifted Mask
         DNDService.save_debug_image(debug_folder, "06a_shifted_mask", np.where(shifted_mask==1, 255, 0))
@@ -332,11 +320,35 @@ class DNDService:
         # Debug: Save Hole at New Pos
         DNDService.save_debug_image(debug_folder, "06b_image_with_hole_at_new_position", image_with_hole_at_new_position)
         
-        # Store shifted object image for later use
-        shifted_img_pil = Image.fromarray(new_image.astype(np.uint8))
+        # Step 4c: Extract object using RGBA approach (mask as alpha channel)
+        print("Step 4c: Extracting object with RGBA approach...")
         
-        # Debug: Save Shifted Object
-        DNDService.save_debug_image(debug_folder, "06c_shifted_object", shifted_img_pil)
+        # Reload original image fresh from bytes to avoid any array modification issues
+        fresh_original = Image.open(BytesIO(image_bytes)).convert('RGB')
+        fresh_original_array = np.array(fresh_original)
+        
+        # Create RGBA image: copy ALL RGB pixels, use mask as alpha channel
+        extracted_rgba = np.zeros((height, width, 4), dtype=np.uint8)
+        extracted_rgba[:, :, :3] = fresh_original_array  # Copy all RGB pixels
+        extracted_rgba[:, :, 3] = mask_binary * 255  # Mask as alpha channel
+        
+        # Debug: Save extracted object
+        extracted_pil = Image.fromarray(extracted_rgba, mode='RGBA')
+        DNDService.save_debug_image(debug_folder, "06c_extracted_object_rgba", extracted_pil)
+        
+        # Shift the extracted RGBA object using affine transformation
+        shifted_rgba = cv2.warpAffine(
+            extracted_rgba,
+            M,
+            (width, height),
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=(0, 0, 0, 0)
+        )
+        
+        # Convert to PIL for saving and later use
+        shifted_rgba_pil = Image.fromarray(shifted_rgba, mode='RGBA')
+        DNDService.save_debug_image(debug_folder, "06d_shifted_object_rgba", shifted_rgba_pil)
         
         # Step 5: LaMa Inpainting (Fill the old hole)
         print("Step 5: Performing LaMa inpainting...")
@@ -420,7 +432,7 @@ class DNDService:
         
         # Convert shifted image to base64 for Flux API
         shifted_img_buffer = BytesIO()
-        shifted_img_pil.save(shifted_img_buffer, format='PNG')
+        shifted_rgba_pil.save(shifted_img_buffer, format='PNG')
         shifted_img_base64 = base64.b64encode(shifted_img_buffer.getvalue()).decode('utf-8')
         
         # Step 7: Flux Fusion/Blending
