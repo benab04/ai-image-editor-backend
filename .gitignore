@@ -34,3 +34,5 @@ uploads/*
 htmlcov/
 
 model_weights/
+
+output/

@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     QWEN_SIMPLE_API_URL: str = "/generate"
     CSRNET_URL: str = "/enhance"
     KK_URL: str = "/generate"
+    FLUX_FILL_URL: str ="/edit"    
 
     # S2 Image Pipeline API URLs
     QWEN3VL_API_URL: str = "/"
@@ -50,7 +51,7 @@ class Settings(BaseSettings):
 
 
 
-    AI_MAX_FILE_SIZE_BYTES: int = 10*1024*1024  # 10mb
+    AI_MAX_FILE_SIZE_BYTES: int = 30*1024*1024  # 10mb
     AI_SUPPORTED_FORMATS: list = [".jpg", ".jpeg", ".png", ".webp"]
     
 
