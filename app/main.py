@@ -132,10 +132,10 @@ async def wakeModals():
     urls = [
         f'{os.getenv("SAM3_URL")}/health',
         f'{os.getenv("FLUX_URL")}/health',
-        f'{os.getenv("LAMA_URL")}/health',
+        f'{os.getenv("LAMA_URL")}/start',
         f'{os.getenv("QWEN_SIMPLE_API_URL")}/health',
-        f'{os.getenv("QWEN_VL_API_URL")}/health',
-        f'{os.getenv("LAMA_CHAT_URL")}/health',
+        f'{os.getenv("QWEN_VL_API_URL")}/',
+        f'{os.getenv("LAMA_CHAT_URL")}/',
         f'{os.getenv("KK_URL")}/health',
         f'{os.getenv("FLUX_FILL_URL")}/health'
     ]
@@ -146,6 +146,7 @@ async def wakeModals():
         try:
             # specific timeout prevents hanging forever on a broken service
             resp = await client.get(url, timeout=10.0)
+            # print(f"Woke service at {url} with status {resp.status_code}")
             return {"url": url, "status": resp.status_code}
         except Exception as e:
             return {"url": url, "error": str(e)}
@@ -157,7 +158,7 @@ async def wakeModals():
 
         # 5. Gather results (run all at once)
         results = await asyncio.gather(*tasks)
-
+    # print(results)
     return {"woken_services": results}
 
 

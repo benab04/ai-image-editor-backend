@@ -18,8 +18,6 @@ router = APIRouter(
     tags=["Edit"],
     responses={404: {"description": "Not found"}},
 )
-
-
 @router.post("", response_model=EditResponse)
 async def edit_image(
     request_body: EditRequest,
