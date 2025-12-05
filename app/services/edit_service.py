@@ -13,6 +13,7 @@ from app.services.segment_everything_service import SegmentEverythingService
 load_dotenv()
 
 FLUX_URL = f'{os.getenv("FLUX_URL")}/generate'
+FLUX_FILL_URL = f'{os.getenv("FLUX_FILL_URL")}/edit'
 
 
 class EditService:
@@ -51,17 +52,19 @@ class EditService:
         PREPEND_PROMPT = "only make changes in the image 1 region corresponding to the white region in image 2"
 
         payload = {
-            "prompt": PREPEND_PROMPT + "====" + prompt,
+            "prompt": prompt,
             "num_inference_steps": num_inference_steps,
             "guidance_scale": guidance_scale,
             "seed": seed,
-            "images_base64": [original_image, mask_image_]
+            "mask": mask_image_,
+            "image": original_image
         }
         
         # CHANGED: async with httpx
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
-                FLUX_URL,
+                # FLUX_URL,
+                FLUX_FILL_URL,
                 json=payload,
                 headers={'Content-Type': 'application/json'}
             )

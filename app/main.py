@@ -136,7 +136,8 @@ async def wakeModals():
         f'{os.getenv("QWEN_SIMPLE_API_URL")}/health',
         f'{os.getenv("QWEN_VL_API_URL")}/health',
         f'{os.getenv("LAMA_CHAT_URL")}/health',
-        f'{os.getenv("KK_URL")}/health'
+        f'{os.getenv("KK_URL")}/health',
+        f'{os.getenv("FLUX_FILL_URL")}/health'
     ]
 
     valid_urls = [url for url in urls if "None" not in url]
