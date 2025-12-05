@@ -22,10 +22,10 @@ class Settings(BaseSettings):
 
     # Upload Configuration
     UPLOAD_FOLDER: str = "uploads"
-    MAX_UPLOAD_SIZE: int = 10 * 1024 * 1024  # 10MB
+    MAX_UPLOAD_SIZE: int = 50 * 1024 * 1024  # 50MB
 
 
-    FLUX_API_TIMEOUT: int = 120
+    FLUX_API_TIMEOUT: int = 180
 
 
     # --- DYNAMIC URLS (Loaded from .env) ---
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     # S2 Image Pipeline API URLs
     QWEN3VL_API_URL: str = "/"
     QWEN3VL_API_ENDPOINT: str = "/generate"
-    QWEN3VL_TIMEOUT: int = 150
+    QWEN3VL_TIMEOUT: int = 180
     # FLUX_URL is loaded from .env (same as other services)
 
 
