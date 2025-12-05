@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
 
 
-    AI_MAX_FILE_SIZE_BYTES: int = 30*1024*1024  # 10mb
+    AI_MAX_FILE_SIZE_BYTES: int = 50*1024*1024  # 50mb
     AI_SUPPORTED_FORMATS: list = [".jpg", ".jpeg", ".png", ".webp"]
     
 
