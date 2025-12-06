@@ -20,7 +20,7 @@ router = APIRouter(
 )
 @router.post("", response_model=EditResponse)
 async def edit_image(
-    request_body: EditRequest,
+    request_body,
     x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
 ):
     """

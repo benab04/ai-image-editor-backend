@@ -26,7 +26,7 @@ class EditService:
     # CHANGED: Added 'async'
     async def call_flux_api(
         prompt: str,
-        original_image: str,
+        # original_image: str,
         mask_image: str,
         num_inference_steps: int = 10,
         guidance_scale: float = 4.5,
@@ -77,7 +77,7 @@ class EditService:
     @staticmethod
     # CHANGED: Added 'async'
     async def edit_and_segment(
-        original_image: str,
+        # original_image: str,
         mask_image: str,
         prompt: str
     ) -> Dict[str, Any]:

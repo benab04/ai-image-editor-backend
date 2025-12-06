@@ -11,10 +11,66 @@ from PIL import Image
 from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
 from fastapi.concurrency import run_in_threadpool
+from utils.depth import DepthEstimation
+
 
 load_dotenv()
 
-SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/create-masks'
+# SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/create-masks'
+SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/segment'
+
+
+def color_layer(img, sorted_layers):
+    """
+    Color layers with white background.
+    
+    Args:
+        img: numpy array (H, W, 3) in BGR format or PIL Image
+        sorted_layers: List of masks sorted by depth
+    
+    Returns:
+        List of images with white background, each in BGR format
+    """
+    output_path = "object_mask"
+
+    final_layers = []
+
+    # Ensure img is BGR numpy array
+    if isinstance(img, Image.Image):
+        img = np.array(img)
+        # PIL Image is RGB, convert to BGR
+        img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+    
+    # Ensure BGR format
+    if img.ndim != 3 or img.shape[2] != 3:
+        raise ValueError(f"Expected image with shape (H, W, 3), got {img.shape}")
+    
+    # Work with a copy to avoid modifying original
+    img_work = img.copy()
+    for i, mask in enumerate(sorted_layers):
+
+        # Convert mask to boolean
+        mask_bool = mask > 0
+
+        # if isinstance(mask_bool, torch.Tensor):
+        #     mask_bool = mask_bool.detach().cpu().numpy()
+
+        # Alpha channel 0 (transparent) / 255 (opaque)
+        alpha = (mask_bool * 255).astype(np.uint8)
+
+        # RGB should remain original
+        rgba = cv2.cvtColor(img_work, cv2.COLOR_RGB2RGBA)
+
+        # DO NOT zero out background -> viewer sees checkerboard
+        rgba[:, :, 3] = alpha
+
+        save_path = f"/root/data/{output_path}_{i}.png"
+        cv2.imwrite(save_path, rgba)
+
+        final_layers.append(rgba)
+
+    return final_layers
+
 
 
 class SegmentEverythingService:
@@ -76,6 +132,28 @@ class SegmentEverythingService:
             result = response.json()
             return result["masks"]
     
+    @staticmethod
+    async def call_sam3_create_masks_segmentation(image_bytes: bytes) -> List[str]:
+        """
+        Call SAM3 API to create masks for all objects (ASYNC).
+        Sends raw bytes as multipart/form-data.
+        """
+        files = {
+            'file': ('input_image.jpg', image_bytes, 'image/jpeg')
+        }
+        
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                SAM3_CREATE_MASKS_URL,
+                files=files  # Sending as file upload
+            )
+        
+            if response.status_code != 200:
+                raise Exception(f"SAM3 create-masks API error: {response.text}")
+            
+            result = response.json()
+            return result["masks_arrays"]
+
     @staticmethod
     def extract_layer_from_mask(
         original_image_bytes: bytes,
@@ -166,18 +244,22 @@ class SegmentEverythingService:
                 layers.append(layer_data)
         return layers
     
+
+
     @staticmethod
     # CHANGED: Added 'async' and accept bytes
-    async def segment_everything(image_bytes: bytes) -> Dict[str, Any]:
+    async def segment_everything_old(image_bytes: bytes) -> Dict[str, Any]:
         """
         Main pipeline: Segment all objects in an image.
         Accepts raw image bytes.
         """
         print("Step 1: Calling SAM3 API to create masks...")
         
-        # CHANGED: Call with bytes (triggers multipart upload internally)
+        
+        # # CHANGED: Call with bytes (triggers multipart upload internally)
         masks = await SegmentEverythingService.call_sam3_create_masks(image_bytes)
         
+
         print(f"Step 2: Processing {len(masks)} masks...")
         
         # CHANGED: Offload the loop to a threadpool because extracting layers is CPU heavy
@@ -193,5 +275,73 @@ class SegmentEverythingService:
             "success": True,
             "layers": layers,
             "total_layers": len(layers),
+            "message": "Segmentation complete"
+        }
+    
+
+    
+    @staticmethod
+    # CHANGED: Added 'async' and accept bytes
+    async def segment_everything(image_bytes: bytes) -> Dict[str, Any]:
+        """
+        Main pipeline: Segment all objects in an image.
+        Accepts raw image bytes.
+        """
+        image_stream = io.BytesIO(image_bytes)
+        pil_image = Image.open(image_stream).convert("RGB")
+        rgb_array = np.array(pil_image)
+
+        print("Step 1: Calling SAM3 API to create masks...")
+        depth = DepthEstimation()
+        depth_map = depth.predict(rgb_array)
+        
+        # CHANGED: Call with bytes (triggers multipart upload internally)
+        masks = await SegmentEverythingService.call_sam3_create_masks_segmentation(image_bytes)
+        sorted_mask = np.array(masks)
+        
+        print(f"Step 2: Processing {len(masks)} masks...")
+        
+        layers_depth = []
+        for i in range(len(masks)):
+            mask = masks[i]
+            if mask.dtype != bool:
+                mask = mask > 0.5
+
+            mask_depth = depth_map[mask]
+
+            if len(mask_depth) == 0:
+                avg_depth = np.inf
+            else:
+                avg_depth = np.median(mask_depth)
+
+            layers_depth.append((i, avg_depth))
+
+        layers_depth.sort(key=lambda x: x[1])
+
+        sorted_layers = [sorted_mask[i] for i, _ in layers_depth] 
+
+        final_layers=color_layer(rgb_array, sorted_layers)
+        # return sorted_layers 
+
+        # # CHANGED: Offload the loop to a threadpool because extracting layers is CPU heavy
+        # layers = await run_in_threadpool(
+        #     SegmentEverythingService._process_all_masks,
+        #     image_bytes,
+        #     masks
+        # )
+        h, w = rgb_array.shape[:2]
+        black_layer = np.zeros((h, w, 4), dtype=np.uint8)
+        black_layer[:, :, 3] = 255   # α = 255 (fully opaque)
+        final_layers.append(black_layer)
+
+        # Add code to send as attachments instead of base64
+
+        
+        print(f"✅ Segmentation Complete! Extracted {len(layers)} layers.")
+        
+        return {
+            "success": True,
+            "layers": final_layers,
+            "total_layers": len(final_layers),
             "message": "Segmentation complete"
         }

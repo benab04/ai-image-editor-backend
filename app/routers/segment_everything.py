@@ -78,3 +78,4 @@ async def segment_everything(
         print(f"❌ Error: {str(e)}")
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+    
