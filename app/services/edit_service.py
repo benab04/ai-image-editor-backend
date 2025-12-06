@@ -137,9 +137,9 @@ class EditService:
         # Convert to base64 string
         img_str = base64.b64encode(buffer).decode('utf-8')
 
-        import os
-        save_dir = "output_results"
-        os.makedirs(save_dir, exist_ok=True)  # Creates folder if it doesn't exist
+        # import os
+        # save_dir = "output_results"
+        # os.makedirs(save_dir, exist_ok=True)  # Creates folder if it doesn't exist
 
         # 2. Extract the base64 string
         b64_string = img_str
@@ -154,16 +154,16 @@ class EditService:
 
             # 4. Create a unique filename
             # timestamp = int(time.time())
-            filename = f"whitebg_result.png"
-            file_path = os.path.join(save_dir, filename)
+            # filename = f"whitebg_result.png"
+            # file_path = os.path.join(save_dir, filename)
 
             # 5. Write to disk
-            with open(file_path, "wb") as f:
-                f.write(image_bytes)
+        #     with open(file_path, "wb") as f:
+        #         f.write(image_bytes)
 
-            print(f"✅ Saved edited image to: {file_path}")
-        else:
-            print("❌ No edited_image found in result.")
+        #     print(f"✅ Saved edited image to: {file_path}")
+        # else:
+        #     print("❌ No edited_image found in result.")
         payload = {
             "prompt": f'{prompt}',
             "num_inference_steps": num_inference_steps,

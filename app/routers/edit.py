@@ -58,32 +58,32 @@ async def edit_image(
             prompt=prompt
         )
         import os
-        save_dir = "output_results"
-        os.makedirs(save_dir, exist_ok=True)  # Creates folder if it doesn't exist
+        # save_dir = "output_results"
+        # os.makedirs(save_dir, exist_ok=True)  # Creates folder if it doesn't exist
 
         # 2. Extract the base64 string
-        b64_string = result.get("edited_image")
+        # b64_string = result.get("edited_image")
 
-        if b64_string:
-            # Remove header if present (e.g., "data:image/png;base64,...")
-            if "," in b64_string:
-                b64_string = b64_string.split(",")[1]
+        # if b64_string:
+        #     # Remove header if present (e.g., "data:image/png;base64,...")
+        #     if "," in b64_string:
+        #         b64_string = b64_string.split(",")[1]
 
-            # 3. Decode bytes
-            image_bytes = base64.b64decode(b64_string)
+        #     # 3. Decode bytes
+        #     image_bytes = base64.b64decode(b64_string)
 
-            # 4. Create a unique filename
-            # timestamp = int(time.time())
-            filename = f"edited_result.png"
-            file_path = os.path.join(save_dir, filename)
+        #     # 4. Create a unique filename
+        #     # timestamp = int(time.time())
+        #     filename = f"edited_result.png"
+        #     file_path = os.path.join(save_dir, filename)
 
-            # 5. Write to disk
-            with open(file_path, "wb") as f:
-                f.write(image_bytes)
+        #     # 5. Write to disk
+        #     with open(file_path, "wb") as f:
+        #         f.write(image_bytes)
 
-            print(f"✅ Saved edited image to: {file_path}")
-        else:
-            print("❌ No edited_image found in result.")
+        #     print(f"✅ Saved edited image to: {file_path}")
+        # else:
+        #     print("❌ No edited_image found in result.")
 
         # ---------------------------------------------------------
         # OPTION B: If EditService can accept raw bytes
