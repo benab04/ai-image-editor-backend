@@ -12,7 +12,7 @@ from app.services.segment_everything_service import SegmentEverythingService
 
 load_dotenv()
 
-FLUX_URL = f'{os.getenv("FLUX_URL")}/generate'
+FLUX_URL = "https://sakshamkumar1415--flux-2-production-fastapi-app.modal.run/generate"
 FLUX_FILL_URL = f'{os.getenv("FLUX_FILL_URL")}/edit'
 
 
@@ -26,7 +26,7 @@ class EditService:
     # CHANGED: Added 'async'
     async def call_flux_api(
         prompt: str,
-        # original_image: str,
+        original_image: str,
         mask_image: str,
         num_inference_steps: int = 10,
         guidance_scale: float = 4.5,
@@ -82,7 +82,7 @@ class EditService:
         # original_image: str,
         mask_image: str,
         num_inference_steps: int = 10,
-        guidance_scale: float = 4.5,
+        guidance_scale: float = 4,
         seed: int = 42
     ) -> str:
         """
@@ -99,20 +99,80 @@ class EditService:
         Returns:
             Base64 encoded edited image
         """
-
+        import cv2
+        import numpy as np
+        from PIL import Image
         # print(original_image)
-        mask_image_ = mask_image.split(",")[1]
-        PREPEND_PROMPT = "only make changes in the image 1 region corresponding to the white region in image 2"
+        # mask_image_ = mask_image.split(",")[1]
+        mask_image_ = mask_image
 
+        PREPEND_PROMPT = "Only make changes to the object in the image and do not change anything in the white layer. Keep the orientation and object as it is"
+        image_bytes = base64.b64decode(mask_image_)
+        nparr = np.frombuffer(image_bytes, np.uint8)
+
+        # 3. Decode the buffer into a formatted image (H, W, C)
+        # IMREAD_UNCHANGED ensures you keep the Alpha channel (transparency) if present
+        final_mask = cv2.imdecode(nparr, cv2.IMREAD_UNCHANGED)
+
+        bgr_only = final_mask[:, :, :3]
+        chosen_layer = final_mask
+
+
+        alpha = chosen_layer[:, :, 3]
+        obj_mask = alpha > 0
+
+        # Create white background (BGR)
+        white_bg = np.full(bgr_only.shape, 255, dtype=np.uint8)  # BGR
+        white_bg[obj_mask] = bgr_only[obj_mask]  # keep object from original BGR
+
+        # Convert BGR → RGB PIL for Flux
+        white_rgb = cv2.cvtColor(white_bg, cv2.COLOR_BGR2RGB)
+        # white_pil = Image.fromarray(white_rgb)
+
+        # white_bgr = cv2.cvtColor(white_rgb, cv2.COLOR_RGB2BGR)
+        # cv2.imwrite(f"debug_white_bg.png", white_rgb)
+
+        retval, buffer = cv2.imencode('.png', white_rgb)
+
+        # Convert to base64 string
+        img_str = base64.b64encode(buffer).decode('utf-8')
+
+        import os
+        save_dir = "output_results"
+        os.makedirs(save_dir, exist_ok=True)  # Creates folder if it doesn't exist
+
+        # 2. Extract the base64 string
+        b64_string = img_str
+
+        if b64_string:
+            # Remove header if present (e.g., "data:image/png;base64,...")
+            if "," in b64_string:
+                b64_string = b64_string.split(",")[1]
+
+            # 3. Decode bytes
+            image_bytes = base64.b64decode(b64_string)
+
+            # 4. Create a unique filename
+            # timestamp = int(time.time())
+            filename = f"whitebg_result.png"
+            file_path = os.path.join(save_dir, filename)
+
+            # 5. Write to disk
+            with open(file_path, "wb") as f:
+                f.write(image_bytes)
+
+            print(f"✅ Saved edited image to: {file_path}")
+        else:
+            print("❌ No edited_image found in result.")
         payload = {
-            "prompt": prompt,
+            "prompt": f'{prompt}',
             "num_inference_steps": num_inference_steps,
             "guidance_scale": guidance_scale,
             "seed": seed,
-            "image": mask_image_,
+            "images_base64": [img_str],
             # "image": original_image
         }
-        
+        # print(payload)
         # CHANGED: async with httpx
         async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(
@@ -121,7 +181,7 @@ class EditService:
                 json=payload,
                 headers={'Content-Type': 'application/json'}
             )
-        
+            # print(response)
             if response.status_code != 200:
                 raise Exception(f"Flux API error: {response.text}")
             

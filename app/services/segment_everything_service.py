@@ -393,6 +393,8 @@ class SegmentEverythingService:
         black_layer[:, :, 3] = 255   # α = 255 (fully opaque)
         final_layers.append(black_layer)
 
+        
+
         # Add code to send as attachments instead of base64
 
         
