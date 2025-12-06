@@ -247,3 +247,88 @@ class EditService:
             # "new_layers": segmentation_result["layers"],
             "message": "Edit complete"
         }
+    
+
+    @staticmethod
+    # CHANGED: Added 'async'
+    async def call_flux_final_api(
+        # original_image: str,
+        edited_image: str,
+        prompt: str,
+        num_inference_steps: int = 10,
+        guidance_scale: float = 4,
+        seed: int = 42
+    ) -> str:
+        
+        # edited_image_ = edited_image.split(",")[1]
+        PREPEND_PROMPT = "Complete the image with generative fill wherever there are black spots"
+
+        payload = {
+            "prompt": PREPEND_PROMPT,
+            "num_inference_steps": num_inference_steps,
+            "guidance_scale": guidance_scale,
+            "seed": seed,
+            "images_base64": [edited_image]
+        }
+        
+        # CHANGED: async with httpx
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            response = await client.post(
+                # FLUX_URL,
+                FLUX_URL,
+                json=payload,
+                headers={'Content-Type': 'application/json'}
+            )
+        
+            if response.status_code != 200:
+                raise Exception(f"Flux API error: {response.text}")
+            
+            return response.json()["image"]
+        
+
+        
+    
+    @staticmethod
+    # CHANGED: Added 'async'
+    async def compose_image(
+        # original_image: str,
+        image: str,
+        prompt:str
+    ) -> Dict[str, Any]:
+        
+        print("Step 1: Calling Flux API for image editing...")
+        
+        # Call Flux to edit the image
+        # CHANGED: Added 'await'
+
+        edited_image = await EditService.call_flux_final_api(
+            edited_image=image,
+            prompt=prompt,
+            # original_image=original_image,
+            
+        )
+
+        # if edited_image.startswith("data:image"):
+        #     edited_image = edited_image.split(",")[1]
+
+        image_bytes = base64.b64decode(edited_image)
+        
+        # print("✅ Image editing complete!")
+        
+        # # Step 2: Segment the edited image
+        # print("Step 2: Segmenting edited image...")
+
+
+        
+        # # CHANGED: Added 'await' (Since we updated SegmentEverythingService to be async)
+        # segmentation_result = await SegmentEverythingService.segment_everything(image_bytes)
+        
+        # print(f"✅ Segmentation complete! {segmentation_result['total_layers']} layers extracted.")
+        
+        # Return combined result
+        return {
+            "success": True,
+            "edited_image": edited_image,
+            # "new_layers": segmentation_result["layers"],
+            "message": "Edit complete"
+        }
