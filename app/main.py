@@ -1,7 +1,7 @@
 import time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from prometheus_fastapi_instrumentator import Instrumentator
+# from prometheus_fastapi_instrumentator import Instrumentator
 
 # Import Config
 from app.core.config import settings
@@ -20,7 +20,7 @@ app = FastAPI(
 # ==========================================
 #  YOUR NEW LOGGING MIDDLEWARE
 # ==========================================
-Instrumentator().instrument(app).expose(app)
+# Instrumentator().instrument(app).expose(app)
 
 @app.middleware("http")
 async def log_execution_time(request: Request, call_next):

@@ -18,7 +18,7 @@ router = APIRouter(
 )
 
 
-@router.post("", response_model=SegmentEverythingResponse)
+@router.post("")
 async def segment_everything(
     file: Optional[UploadFile] = File(None, description="Upload image file"),
     image_base64: Optional[str] = Form(None, description="Base64 string of image"),

@@ -6,19 +6,66 @@ import io
 import base64
 import httpx
 import numpy as np
+import traceback
 import cv2
 from PIL import Image
 from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
 from fastapi.concurrency import run_in_threadpool
-from utils.depth import DepthEstimation
+# from app.utils.depth import DepthEstimation
 
 
 load_dotenv()
 
 # SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/create-masks'
-SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/segment'
+SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/segment-sam2'
+DEPTH_URL=f'{os.getenv("DEPTH_URL")}/depth'
 
+async def get_depth_map_async(rgb_array: np.ndarray, api_url: str) -> np.ndarray:
+    """
+    Sends an RGB numpy array to the Modal API and returns the depth map.
+    """
+    # 1. Convert Numpy Array -> Bytes (Simulate a file upload)
+    # Ensure array is uint8 for image conversion
+
+    if api_url.startswith("http://"):
+        api_url = api_url.replace("http://", "https://")
+
+    if rgb_array.dtype != np.uint8:
+        rgb_array = rgb_array.astype(np.uint8)
+    
+    pil_image = Image.fromarray(rgb_array)
+    
+    # Save image to an in-memory buffer
+    img_byte_arr = io.BytesIO()
+    pil_image.save(img_byte_arr, format='JPEG')
+    img_byte_arr.seek(0) # Reset file pointer to beginning
+    file_size_mb = len(img_byte_arr.getbuffer()) / (1024 * 1024)
+    print(f"Payload size: {file_size_mb:.2f} MB")
+    # 2. Prepare the multipart/form-data payload
+    files = {
+        'file': ('image.png', img_byte_arr, 'image/png')
+    }
+    print("files sent")
+    # 3. Send Async Request
+    async with httpx.AsyncClient(timeout=600.0) as client:
+        print(f"Sending request to {api_url}...")
+        response = await client.post(api_url, files=files)
+        
+        if response.status_code != 200:
+            raise Exception(f"API Error {response.status_code}: {response.text}")
+
+        # 4. Parse Response
+        result = response.json()
+        
+        # The API returns 'full_data' as a list of lists (JSON)
+        depth_data = result["data"]
+        print(depth_data)
+        # 5. Convert back to Numpy
+        depth_map = np.array(depth_data, dtype=np.float32)
+        
+        print(f"Received depth map with shape: {depth_map.shape}")
+        return depth_map
 
 def color_layer(img, sorted_layers):
     """
@@ -141,7 +188,7 @@ class SegmentEverythingService:
         files = {
             'file': ('input_image.jpg', image_bytes, 'image/jpeg')
         }
-        
+        print("Sending SAM3 call")
         async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(
                 SAM3_CREATE_MASKS_URL,
@@ -152,7 +199,7 @@ class SegmentEverythingService:
                 raise Exception(f"SAM3 create-masks API error: {response.text}")
             
             result = response.json()
-            return result["masks_arrays"]
+            return result
 
     @staticmethod
     def extract_layer_from_mask(
@@ -290,20 +337,32 @@ class SegmentEverythingService:
         image_stream = io.BytesIO(image_bytes)
         pil_image = Image.open(image_stream).convert("RGB")
         rgb_array = np.array(pil_image)
-
+        print(rgb_array)
         print("Step 1: Calling SAM3 API to create masks...")
-        depth = DepthEstimation()
-        depth_map = depth.predict(rgb_array)
+        # depth = DepthEstimation()
+        
+
+        try:
+            depth_map = await get_depth_map_async(rgb_array, DEPTH_URL)
+            
+            # Verify result
+            print("Depth map range:", depth_map.min(), depth_map.max())
+            
+        except Exception as e:
+            print(f"⚠️ Depth estimation failed. Traceback below:")
+        
+            traceback.print_exc()
+        # depth_map = depth.predict(rgb_array)
         
         # CHANGED: Call with bytes (triggers multipart upload internally)
         masks = await SegmentEverythingService.call_sam3_create_masks_segmentation(image_bytes)
-        sorted_mask = np.array(masks)
+        sorted_masks = np.array(masks, dtype= np.float32)[0]
         
-        print(f"Step 2: Processing {len(masks)} masks...")
+        print(f"Step 2: Processing {len(sorted_masks)} masks...")
         
         layers_depth = []
-        for i in range(len(masks)):
-            mask = masks[i]
+        for i in range(len(sorted_masks)):
+            mask = sorted_masks[i]
             if mask.dtype != bool:
                 mask = mask > 0.5
 
@@ -318,7 +377,7 @@ class SegmentEverythingService:
 
         layers_depth.sort(key=lambda x: x[1])
 
-        sorted_layers = [sorted_mask[i] for i, _ in layers_depth] 
+        sorted_layers = [sorted_masks[i] for i, _ in layers_depth] 
 
         final_layers=color_layer(rgb_array, sorted_layers)
         # return sorted_layers 
@@ -337,11 +396,11 @@ class SegmentEverythingService:
         # Add code to send as attachments instead of base64
 
         
-        print(f"✅ Segmentation Complete! Extracted {len(layers)} layers.")
+        print(f"✅ Segmentation Complete! Extracted {len(final_layers)} layers.")
         
         return {
             "success": True,
-            "layers": final_layers,
+            # "layers": final_layers,
             "total_layers": len(final_layers),
             "message": "Segmentation complete"
         }
