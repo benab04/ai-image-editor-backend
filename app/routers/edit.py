@@ -153,7 +153,7 @@ async def compose_image(
         else:
             print("❌ No edited_image found in result.")
         result = await EditService.compose_image(
-            image=image_b64,
+            image_base64=image_b64,
             prompt=prompt)
 
 

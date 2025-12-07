@@ -337,7 +337,7 @@ class SegmentEverythingService:
         image_stream = io.BytesIO(image_bytes)
         pil_image = Image.open(image_stream).convert("RGB")
         rgb_array = np.array(pil_image)
-        print(rgb_array)
+        # print(rgb_array)
         print("Step 1: Calling SAM3 API to create masks...")
         # depth = DepthEstimation()
         
@@ -346,7 +346,7 @@ class SegmentEverythingService:
             depth_map = await get_depth_map_async(rgb_array, DEPTH_URL)
             
             # Verify result
-            print("Depth map range:", depth_map.min(), depth_map.max())
+            # print("Depth map range:", depth_map.min(), depth_map.max())
             
         except Exception as e:
             print(f"⚠️ Depth estimation failed. Traceback below:")
@@ -394,15 +394,41 @@ class SegmentEverythingService:
         final_layers.append(black_layer)
 
         
+        base64_layers = []
 
-        # Add code to send as attachments instead of base64
+        for layer in final_layers:
+            # 1. Convert NumPy array to PIL Image
+            img = Image.fromarray(layer)
+            
+            # 2. Save image to an in-memory buffer
+            buffered = io.BytesIO()
+            img.save(buffered, format="PNG")
+            
+            # 3. Encode to Base64 string
+            img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
+            
+            # Optional: Add data URI prefix if your frontend needs it
+            # img_str = f"data:image/png;base64,{img_str}"
+            
+            base64_layers.append(img_str)
+        # --------------------------------------------------------
 
-        
         print(f"✅ Segmentation Complete! Extracted {len(final_layers)} layers.")
-        
+
         return {
             "success": True,
-            # "layers": final_layers,
+            "layers": base64_layers,  # Now sending the list of base64 strings
             "total_layers": len(final_layers),
             "message": "Segmentation complete"
         }
+                # Add code to send as attachments instead of base64
+
+        
+        # print(f"✅ Segmentation Complete! Extracted {len(final_layers)} layers.")
+        
+        # return {
+        #     "success": True,
+        #     # "layers": final_layers,
+        #     "total_layers": len(final_layers),
+        #     "message": "Segmentation complete"
+        # }
