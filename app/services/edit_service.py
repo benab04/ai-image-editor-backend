@@ -216,6 +216,7 @@ class EditService:
         # Call Flux to edit the image
         # CHANGED: Added 'await'
 
+        
 
         edited_image = await EditService.call_normal_flux_api(
             prompt=prompt,
@@ -225,9 +226,31 @@ class EditService:
 
         # if edited_image.startswith("data:image"):
         #     edited_image = edited_image.split(",")[1]
-
-        image_bytes = base64.b64decode(edited_image)
+        import numpy as np
+        import io
+        from PIL import Image
         
+        image_bytes = base64.b64decode(edited_image)
+        # 1. Use io.BytesIO to treat the raw bytes as a file
+        image_stream = io.BytesIO(image_bytes)
+        # 2. Use PIL to open and decode the image (e.g., PNG/JPEG)
+        pil_image = Image.open(image_stream)
+        # 3. Convert the PIL Image object to a NumPy array
+        numpy_array = np.array(pil_image)
+
+        from rembg import remove
+
+        final_image=remove(numpy_array)
+
+        pil_image = Image.fromarray(final_image)
+
+        # 2. Use io.BytesIO to save the PIL Image into a memory buffer as PNG bytes
+        byte_arr = io.BytesIO()
+        pil_image.save(byte_arr, format='PNG')
+        image_bytes = byte_arr.getvalue()
+
+        base64_encoded_image = base64.b64encode(image_bytes).decode('utf-8')
+
         # print("✅ Image editing complete!")
         
         # # Step 2: Segment the edited image
@@ -243,7 +266,7 @@ class EditService:
         # Return combined result
         return {
             "success": True,
-            "edited_image": edited_image,
+            "edited_image": base64_encoded_image,
             # "new_layers": segmentation_result["layers"],
             "message": "Edit complete"
         }
@@ -300,7 +323,21 @@ class EditService:
         
         # Call Flux to edit the image
         # CHANGED: Added 'await'
+        # image_bytes = base64.b64decode(image)
 
+        # output_dir = "output"
+        # filename = "input.jpg"
+        # file_path = os.path.join(output_dir, filename)
+
+        # # 3. Create the directory if it doesn't exist
+        # os.makedirs(output_dir, exist_ok=True)
+
+        # # 4. Write the bytes to a file
+        # with open(file_path, "wb") as f:
+        #     f.write(image_bytes)
+
+        # print(f"Image saved to: {file_path}")
+        
         edited_image = await EditService.call_flux_final_api(
             edited_image=image,
             prompt=prompt,
@@ -311,7 +348,6 @@ class EditService:
         # if edited_image.startswith("data:image"):
         #     edited_image = edited_image.split(",")[1]
 
-        image_bytes = base64.b64decode(edited_image)
         
         # print("✅ Image editing complete!")
         

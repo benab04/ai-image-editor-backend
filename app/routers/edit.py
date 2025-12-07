@@ -110,7 +110,7 @@ async def compose_image(
     # prompt: str = Form(...),
     # original_image: UploadFile = File(...),
     image: UploadFile = File(...),
-    x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
+    # x_session_id: Optional[str] = Header(None, alias="X-Session-ID")
 ):
     """
     Edit an image using AI and return segmented layers.
@@ -153,7 +153,7 @@ async def compose_image(
         else:
             print("❌ No edited_image found in result.")
         result = await EditService.compose_image(
-            image_base64=image_b64,
+            image=image_b64,
             prompt=prompt)
 
 

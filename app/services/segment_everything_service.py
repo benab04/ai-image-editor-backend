@@ -167,7 +167,7 @@ class SegmentEverythingService:
             'file': ('input_image.jpg', image_bytes, 'image/jpeg')
         }
         
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=600.0) as client:
             response = await client.post(
                 SAM3_CREATE_MASKS_URL,
                 files=files  # Sending as file upload
@@ -189,7 +189,7 @@ class SegmentEverythingService:
             'file': ('input_image.jpg', image_bytes, 'image/jpeg')
         }
         print("Sending SAM3 call")
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=600.0) as client:
             response = await client.post(
                 SAM3_CREATE_MASKS_URL,
                 files=files  # Sending as file upload
