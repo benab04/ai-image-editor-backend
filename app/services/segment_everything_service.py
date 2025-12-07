@@ -60,7 +60,7 @@ async def get_depth_map_async(rgb_array: np.ndarray, api_url: str) -> np.ndarray
         
         # The API returns 'full_data' as a list of lists (JSON)
         depth_data = result["data"]
-        print(depth_data)
+        # print(depth_data)
         # 5. Convert back to Numpy
         depth_map = np.array(depth_data, dtype=np.float32)
         

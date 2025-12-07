@@ -12,7 +12,7 @@ from app.services.segment_everything_service import SegmentEverythingService
 
 load_dotenv()
 
-FLUX_URL = "https://sakshamkumar1415--flux-2-production-fastapi-app.modal.run/generate"
+FLUX_URL =  f'{os.getenv("FLUX_URL")}/generate'
 FLUX_FILL_URL = f'{os.getenv("FLUX_FILL_URL")}/edit'
 
 
