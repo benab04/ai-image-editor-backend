@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 load_dotenv()
 
 # SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/create-masks'
-SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/segment-sam2'
+SAM2_CREATE_MASKS_URL = f'{os.getenv("SAM2_URL")}/segment-sam2'
 DEPTH_URL=f'{os.getenv("DEPTH_URL")}/depth'
 
 async def get_depth_map_async(rgb_array: np.ndarray, api_url: str) -> np.ndarray:
@@ -169,7 +169,7 @@ class SegmentEverythingService:
         
         async with httpx.AsyncClient(timeout=600.0) as client:
             response = await client.post(
-                SAM3_CREATE_MASKS_URL,
+                SAM2_CREATE_MASKS_URL,
                 files=files  # Sending as file upload
             )
         
@@ -191,7 +191,7 @@ class SegmentEverythingService:
         print("Sending SAM3 call")
         async with httpx.AsyncClient(timeout=600.0) as client:
             response = await client.post(
-                SAM3_CREATE_MASKS_URL,
+                SAM2_CREATE_MASKS_URL,
                 files=files  # Sending as file upload
             )
         
