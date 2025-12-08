@@ -5,6 +5,8 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import JSONResponse
+from typing import  List
+
 
 load_dotenv()
 
@@ -105,7 +107,8 @@ async def kk_decompose_and_generate(
             # "slider_value": slider_value,
             # "num_inference_steps": num_inference_steps,
             "gen_seed": seed,
-            "session_id": session_id,
+            # "session_id": session_id,
+            "session_id": "1234567890",
         }
 
         # 4. Set timeout to match your Frontend (420s / 7 mins)
@@ -143,24 +146,55 @@ async def kk_decompose_and_generate(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+from fastapi import APIRouter, File, Form, UploadFile, HTTPException
+from fastapi.responses import JSONResponse
+from typing import List
+import httpx
+import traceback
+
 @router.post("/generate_with_strengths")
 async def kk_generate_with_strengths(
     file: UploadFile = File(...),
-    prompts: str = Form(...),
+    prompts: List[str] = Form(...),
     session_id: str = Form("1234567890", description="Session id of the user"),
-    strengths: str = Form(...),
+    # CHANGE 1: Accept List[str] to avoid validation error on "0.5,0.5"
+    strengths: List[str] = Form(...), 
     seed: int = Form(64),
 ):
     api_url = f"{KK_URL}/generate_with_strengths"
     print(f"Forwarding request to: {api_url}")
+    
     try:
-        file_content = await file.read()
+        # CHANGE 2: Manually parse the strengths to handle Swagger's format
+        # This converts ["0.5,0.5"] -> [0.5, 0.5]
+        parsed_strengths = []
+        for s in strengths:
+            # Split by comma in case it's a combined string
+            parts = s.split(',')
+            for p in parts:
+                try:
+                    parsed_strengths.append(float(p.strip()))
+                except ValueError:
+                    raise HTTPException(status_code=400, detail=f"Invalid strength value: {p}")
 
+        # CHANGE 3: Handle prompts similarly if Swagger sends them as one string (Optional but safer)
+        parsed_prompts = []
+        for p in prompts:
+            # Be careful splitting prompts by comma if your text contains commas!
+            # Usually for Swagger testing simple prompts, this is fine:
+            if len(prompts) == 1 and "," in p and len(parsed_strengths) > 1:
+                 # heuristic: if we have 1 prompt string but multiple strengths, 
+                 # the user likely sent a comma-separated prompt list.
+                 parsed_prompts.extend([x.strip() for x in p.split(',')])
+            else:
+                 parsed_prompts.append(p)
+
+        file_content = await file.read()
         files_payload = {"image": (file.filename, file_content, file.content_type)}
 
         data_payload = {
-            "prompts": prompts,
-            "strengths": strengths,
+            "prompts": parsed_prompts,     # Send clean list
+            "strengths": parsed_strengths, # Send clean list of floats
             "gen_seed": seed,
             "session_id": session_id,
         }
@@ -168,6 +202,8 @@ async def kk_generate_with_strengths(
         timeout_config = httpx.Timeout(420.0, connect=60.0)
 
         async with httpx.AsyncClient(timeout=timeout_config) as client:
+            # httpx will correctly serialise the lists into repeated form fields
+            # e.g. strengths=0.5&strengths=0.5
             upstream_response = await client.post(
                 api_url, data=data_payload, files=files_payload
             )
@@ -182,8 +218,6 @@ async def kk_generate_with_strengths(
                     },
                 )
 
-            # The AI service returns a JSON with the base64 encoded image.
-            # We just forward this JSON response to the client.
             return upstream_response.json()
 
     except httpx.ReadTimeout:
