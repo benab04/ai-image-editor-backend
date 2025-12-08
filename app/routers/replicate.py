@@ -45,11 +45,9 @@ class ImageEditingPipeline:
     # ============================================================
 
     def _load_txt(self, path: str) -> str:
-        return Path(path).read_text().strip()
-
+        return Path(path).read_text(encoding="utf-8").strip()
     def _load_json(self, path: str) -> dict:
-        return json.loads(Path(path).read_text())
-
+        return json.loads(Path(path).read_text(encoding="utf-8"))
     # ============================================================
     # Helpers
     # ============================================================
