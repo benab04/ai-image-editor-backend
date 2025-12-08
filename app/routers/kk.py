@@ -107,8 +107,8 @@ async def kk_decompose_and_generate(
             # "slider_value": slider_value,
             # "num_inference_steps": num_inference_steps,
             "gen_seed": seed,
-            # "session_id": session_id,
-            "session_id": "1234567890",
+            "session_id": session_id,
+            # "session_id": "1234567890",
         }
 
         # 4. Set timeout to match your Frontend (420s / 7 mins)
