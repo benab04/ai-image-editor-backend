@@ -18,7 +18,8 @@ from fastapi.concurrency import run_in_threadpool
 load_dotenv()
 
 # SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/create-masks'
-SAM2_CREATE_MASKS_URL = f'{os.getenv("SAM2_URL")}/segment-sam2'
+SAM3_CREATE_MASKS_URL = f'{os.getenv("SAM3_URL")}/segment-sam2'
+ODISE_URL = f'{os.getenv("ODISE_URL")}/segment-odise'
 DEPTH_URL=f'{os.getenv("DEPTH_URL")}/depth'
 
 async def get_depth_map_async(rgb_array: np.ndarray, api_url: str) -> np.ndarray:
@@ -94,6 +95,7 @@ def color_layer(img, sorted_layers):
     
     # Work with a copy to avoid modifying original
     img_work = img.copy()
+    
     for i, mask in enumerate(sorted_layers):
 
         # Convert mask to boolean
@@ -111,8 +113,11 @@ def color_layer(img, sorted_layers):
         # DO NOT zero out background -> viewer sees checkerboard
         rgba[:, :, 3] = alpha
 
-        save_path = f"/root/data/{output_path}_{i}.png"
-        cv2.imwrite(save_path, rgba)
+        save_image_bgra = cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA)
+        save_path = f"output/{output_path}_{i}.png"
+        save_path2 = f"output_2/{output_path}_{i}.png"
+        cv2.imwrite(save_path, save_image_bgra)
+        cv2.imwrite(save_path2,img_work)
 
         final_layers.append(rgba)
 
@@ -185,14 +190,35 @@ class SegmentEverythingService:
         Call SAM3 API to create masks for all objects (ASYNC).
         Sends raw bytes as multipart/form-data.
         """
+
+        universal_vocab = (
+            "person; bicycle; car; motorcycle; airplane; bus; train; truck; boat; "
+            "traffic light; fire hydrant; stop sign; parking meter; bench; bird; cat; "
+            "dog; horse; sheep; cow; elephant; bear; zebra; giraffe; backpack; umbrella; "
+            "handbag; tie; suitcase; frisbee; skis; snowboard; sports ball; kite; "
+            "baseball bat; baseball glove; skateboard; surfboard; tennis racket; bottle; "
+            "wine glass; cup; fork; knife; spoon; bowl; banana; apple; sandwich; orange; "
+            "broccoli; carrot; hot dog; pizza; donut; cake; chair; couch; potted plant; "
+            "bed; dining table; toilet; tv; laptop; mouse; remote; keyboard; cell phone; "
+            "microwave; oven; toaster; sink; refrigerator; book; clock; vase; scissors; "
+            "teddy bear; hair drier; toothbrush; sky; grass; ground; road; building; tree"
+        )
         files = {
             'file': ('input_image.jpg', image_bytes, 'image/jpeg')
         }
-        print("Sending SAM3 call")
-        async with httpx.AsyncClient(timeout=600.0) as client:
+
+        print("Sending odise call")
+
+        payload = {
+            'vocab': universal_vocab,
+            'min_mask_relative_area': 0.005,  # 0.5% area threshold to reduce noise
+            'merge_classes': 'false'          # False = Keep every instance separate
+        }
+        async with httpx.AsyncClient(timeout=None) as client:
             response = await client.post(
-                SAM2_CREATE_MASKS_URL,
-                files=files  # Sending as file upload
+                ODISE_URL,
+                files=files,
+                data=payload 
             )
         
             if response.status_code != 200:
