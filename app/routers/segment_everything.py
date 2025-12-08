@@ -64,7 +64,9 @@ async def segment_everything(
         # Process using the Service (Passing bytes now)
         # CHANGED: Added 'await'
         result = await SegmentEverythingService.segment_everything(
-            image_bytes=image_bytes
+            image_bytes=image_bytes,
+            filename=file.filename if file else "uploaded_image.jpg",
+            filetype=file.content_type if file else "image/jpeg"
         )
         
         print(f"✅ Segmentation Complete! {result['total_layers']} layers extracted.")
