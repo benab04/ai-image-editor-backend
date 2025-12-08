@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 CUSTOM_MODEL_URL = os.environ.get("QWEN_SIMPLE_API_URL")
 
 # Qwen VL API URL (for vision tasks - style extraction and text overlay)
-QWEN_VL_URL = os.environ.get("QWEN_VL_API_URL")
+QWEN_VL_URL = os.environ.get("QWEN_VL_4B_URL")
 
 MODAL_FLUX_URL = os.environ.get("FLUX_URL")
 

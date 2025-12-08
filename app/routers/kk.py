@@ -84,27 +84,27 @@ async def kk_process(
 async def kk_decompose_and_generate(
     file: UploadFile = File(...),
     prompt: str = Form(...),
-    slider_value: float = Form(...),
+    # slider_value: float = Form(1),
     session_id: str = Form("1234567890", description="Session id of the user"),
-    num_inference_steps: int = Form(10),
+    # num_inference_steps: int = Form(10),
     seed: int = Form(64),
 ):
     api_url = f"{KK_URL}/decompose_and_generate"
     print(f"Forwarding request to: {api_url}")
-    print(f"Params: Prompt={prompt}, Slider={slider_value}")
+    # print(f"Params: Prompt={prompt}, Slider={slider_value}")
     try:
         # 2. Read the file content to forward it
         file_content = await file.read()
 
         # 3. Reconstruct the payload for the upstream request
         # 'files' tuple format: (filename, file_bytes, content_type)
-        files_payload = {"file": (file.filename, file_content, file.content_type)}
+        files_payload = {"image": (file.filename, file_content, file.content_type)}
 
         data_payload = {
             "prompt": prompt,
-            "slider_value": slider_value,
-            "num_inference_steps": num_inference_steps,
-            "seed": seed,
+            # "slider_value": slider_value,
+            # "num_inference_steps": num_inference_steps,
+            "gen_seed": seed,
             "session_id": session_id,
         }
 
