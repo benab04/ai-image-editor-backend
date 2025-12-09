@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /
+
+# Prevent all bots from accessing this API server
+# This is a production backend server with restricted access
+# Only authorized clients should interact with these endpoints

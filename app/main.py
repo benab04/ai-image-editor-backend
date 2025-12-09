@@ -1,6 +1,8 @@
 import time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+import os
 # from prometheus_fastapi_instrumentator import Instrumentator
 
 # Import Config
@@ -59,6 +61,13 @@ app.include_router(replicate.router)             # /api/v1/replicate/*
 app.include_router(segment_everything.router)    # /api/v1/segment-everything/*
 app.include_router(edit.router)                  # /api/v1/edit/*
 app.include_router(kk.router)                    # /api/v1/generate
+
+
+@app.get("/robots.txt")
+async def robots():
+    """Serve robots.txt to prevent bot access"""
+    robots_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "robots.txt")
+    return FileResponse(robots_path, media_type="text/plain")
 
 
 @app.get("/")

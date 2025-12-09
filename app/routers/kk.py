@@ -31,13 +31,12 @@ async def kk_add(
     try:
         # 2. Read the file content to forward it
         file_content = await image.read()
-        print(prev_slider)
-        print(prev_prompts)
         # Parse JSON strings
         try:
             prev_slider_list = json.loads(prev_slider)
             prev_prompts_list = json.loads(prev_prompts)
 
+            print(new_prompt)
             print(prev_slider_list)
             print(prev_prompts_list)
         except json.JSONDecodeError:
@@ -52,8 +51,8 @@ async def kk_add(
         data_payload = {
             "prompt": new_prompt,
             "session_id": session_id,
-            "prev_prompts": prev_prompts_list,   
-            "prev_sliders": prev_slider_list,
+            "prev_prompts": json.dumps(prev_prompts_list),   
+            "prev_sliders": json.dumps(prev_slider_list),
             "gen_seed": 64
         }
 
