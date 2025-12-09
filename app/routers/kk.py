@@ -2,6 +2,7 @@ import os
 import traceback
 import json
 import httpx
+import asyncio
 from dotenv import load_dotenv
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import JSONResponse
@@ -30,11 +31,15 @@ async def kk_add(
     try:
         # 2. Read the file content to forward it
         file_content = await image.read()
-        
+        print(prev_slider)
+        print(prev_prompts)
         # Parse JSON strings
         try:
             prev_slider_list = json.loads(prev_slider)
             prev_prompts_list = json.loads(prev_prompts)
+
+            print(prev_slider_list)
+            print(prev_prompts_list)
         except json.JSONDecodeError:
             prev_slider_list = []
             prev_prompts_list = []
@@ -51,13 +56,33 @@ async def kk_add(
             "prev_sliders": prev_slider_list,
             "gen_seed": 64
         }
+
+        # print(data_payload)
         
-        timeout_config = httpx.Timeout(420.0, connect=60.0)
+        timeout_config = httpx.Timeout(4200.0, connect=60.0)
 
         async with httpx.AsyncClient(timeout=timeout_config) as client:
-            upstream_response = await client.post(
-                api_url, data=data_payload, files=files_payload
-            )
+            upstream_response = None
+            for attempt in range(3):
+                try:
+                    upstream_response = await client.post(
+                        api_url, data=data_payload, files=files_payload
+                    )
+                    if upstream_response.status_code == 200:
+                        break
+                    # If not 200, we might want to retry or just return the error.
+                    # For now, let's assume 5xx from upstream might be worth retrying, 
+                    # but usually we only retry connection errors. 
+                    # If we got a response, we break.
+                    break 
+                except httpx.RequestError as e:
+                    print(f"Attempt {attempt+1} failed: {e}")
+                    if attempt == 2:
+                        raise HTTPException(status_code=502, detail=f"Upstream service unavailable: {str(e)}")
+                    await asyncio.sleep(1)
+
+            if upstream_response is None:
+                 raise HTTPException(status_code=502, detail="Upstream service unavailable")
 
             if upstream_response.status_code != 200:
                 print(f"Upstream Error: {upstream_response.text}")
@@ -71,10 +96,10 @@ async def kk_add(
 
             response = upstream_response.json()
             # Extract the last slider value if available, else 1.0
-            new_slider_val = response.get('prev_sliders', [1.0])[-1] if response.get('prev_sliders') else 1.0
-            
+            new_slider_val = response.get('strengths', [1.0])[-1] if response.get('strengths') else 1.0
+            print(new_slider_val,"-->this is new slider value")
             final_response = {
-                "image_base64": response.get('image_bytes'),
+                "image_base64": response.get('image_base64'),
                 "new_slider": new_slider_val
             }
             return final_response
@@ -99,7 +124,6 @@ async def kk_process(
     print(f"Forwarding request to: {api_url}")
     try:
         file_content = await image.read()
-
         # Parse JSON strings
         try:
             prev_slider_list = json.loads(prev_slider)
@@ -107,24 +131,42 @@ async def kk_process(
         except json.JSONDecodeError:
             prev_slider_list = []
             prev_prompts_list = []
-            
-        # Ensure prev_slider_list contains floats
-        prev_slider_list = [float(x) for x in prev_slider_list]
 
+        print(prev_slider_list,"prev_slider_list")
+        print(prev_prompts_list,"prev_prompts_list")    
+        # Ensure prev_slider_list contains floats
+        # prev_slider_list = [float(x) for x in prev_slider_list]
+        print(prev_slider_list,"prev_slider_list after conversion")
         files_payload = {"image": (image.filename, file_content, image.content_type)}
         data_payload = {
             "session_id": session_id,
-            "prompts": prev_prompts_list,
-            "strengths": prev_slider_list,
+            "prompts": json.dumps(prev_prompts_list),
+            "strengths": json.dumps(prev_slider_list),
             "gen_seed": 64
         }
 
-        timeout_config = httpx.Timeout(420.0, connect=60.0)
+        print(data_payload,"data_payload")
+
+        timeout_config = httpx.Timeout(4200.0, connect=60.0)
 
         async with httpx.AsyncClient(timeout=timeout_config) as client:
-            upstream_response = await client.post(
-                api_url, data=data_payload, files=files_payload
-            )
+            upstream_response = None
+            for attempt in range(3):
+                try:
+                    upstream_response = await client.post(
+                        api_url, data=data_payload, files=files_payload
+                    )
+                    if upstream_response.status_code == 200:
+                        break
+                    break
+                except httpx.RequestError as e:
+                    print(f"Attempt {attempt+1} failed: {e}")
+                    if attempt == 2:
+                        raise HTTPException(status_code=502, detail=f"Upstream service unavailable: {str(e)}")
+                    await asyncio.sleep(1)
+
+            if upstream_response is None:
+                 raise HTTPException(status_code=502, detail="Upstream service unavailable")
 
             if upstream_response.status_code != 200:
                 print(f"Upstream Error: {upstream_response.text}")
@@ -138,7 +180,7 @@ async def kk_process(
 
             response = upstream_response.json()
             final_response = {
-                "image_base64": response.get('image_bytes') or response.get('image_base64')
+                "image_base64": response.get('image_base64') or response.get('image_base64')
             }
             return final_response
             
